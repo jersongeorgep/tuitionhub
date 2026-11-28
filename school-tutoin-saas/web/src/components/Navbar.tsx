@@ -27,7 +27,7 @@ export function Navbar() {
     { href: '/student', label: 'Student Studio', icon: BookOpen },
     { href: '/parent', label: 'Parent Portal', icon: Users },
     { href: '/school', label: 'School ERP', icon: Building2 },
-    { href: '/admin', label: 'AI & Admin', icon: Sparkles },
+    { href: '/admin', label: 'SaaS Admin', icon: Sparkles },
     { href: '/pricing', label: 'Plans', icon: CreditCard },
   ];
 

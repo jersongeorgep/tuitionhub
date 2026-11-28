@@ -177,4 +177,47 @@ class SchoolTutoinSaasTest extends TestCase
             'question' => 'Explain this paragraph',
         ])->assertStatus(403);
     }
+
+    public function test_saas_admin_panel_manages_tenants_users_plans_catalog_and_blocks_non_superadmins(): void
+    {
+        // Non-platform-admin (even a school principal) MUST be blocked from SaaS Control Plane
+        $principal = User::where('email', 'principal@stmarys.edu.in')->firstOrFail();
+        Sanctum::actingAs($principal);
+        $this->getJson('/api/v1/admin/saas/dashboard')->assertStatus(403);
+
+        // Platform Admin succeeds across tenant, user, plan & catalog operations
+        $admin = User::where('email', 'admin@schooltutoin.app')->firstOrFail();
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/admin/saas/dashboard')
+            ->assertOk()
+            ->assertJsonStructure([
+                'metrics' => ['mrr_inr', 'arr_inr', 'schools_total', 'users_total'],
+                'schools',
+                'users',
+                'plans',
+                'payments',
+                'boards',
+                'publishers',
+                'textbooks',
+                'audit_logs',
+            ]);
+
+        $school = School::where('slug', 'green-valley-bengaluru')->firstOrFail();
+        $this->patchJson("/api/v1/admin/saas/schools/{$school->id}/status", ['status' => 'active'])
+            ->assertOk()
+            ->assertJsonPath('school.status', 'active');
+
+        $this->patchJson("/api/v1/admin/saas/schools/{$school->id}/license", [
+            'plan_code' => 'school_erp_complete',
+            'seat_quota' => 300,
+            'status' => 'active',
+        ])->assertOk()->assertJsonPath('license.seat_quota', 300);
+
+        $this->postJson('/api/v1/admin/saas/boards', [
+            'name' => 'ICSE',
+            'code' => 'ICSE_CISCE',
+            'region' => 'All India',
+        ])->assertCreated()->assertJsonPath('board.code', 'ICSE_CISCE');
+    }
 }

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CurriculumController;
 use App\Http\Controllers\Api\ParentController;
+use App\Http\Controllers\Api\SaasAdminController;
 use App\Http\Controllers\Api\SchoolErpController;
 use Illuminate\Support\Facades\Route;
 
@@ -72,6 +73,18 @@ Route::prefix('v1')->group(function () {
             Route::post('/ai-jobs', [AdminContentController::class, 'submitAiJob']);
             Route::patch('/word-spans/{wordSpan}', [AdminContentController::class, 'updateWordSpan']);
             Route::post('/chapters/{chapter}/review', [AdminContentController::class, 'reviewChapter']);
+
+            // Super-Admin SaaS Control Plane
+            Route::get('/saas/dashboard', [SaasAdminController::class, 'dashboard']);
+            Route::patch('/saas/schools/{school}/status', [SaasAdminController::class, 'updateSchoolStatus']);
+            Route::patch('/saas/schools/{school}/license', [SaasAdminController::class, 'updateSchoolLicense']);
+            Route::post('/saas/users', [SaasAdminController::class, 'createUser']);
+            Route::patch('/saas/users/{user}', [SaasAdminController::class, 'updateUser']);
+            Route::post('/saas/plans', [SaasAdminController::class, 'createPlan']);
+            Route::patch('/saas/plans/{plan}', [SaasAdminController::class, 'updatePlan']);
+            Route::post('/saas/boards', [SaasAdminController::class, 'createBoard']);
+            Route::post('/saas/publishers', [SaasAdminController::class, 'createPublisher']);
+            Route::post('/saas/textbooks', [SaasAdminController::class, 'createTextbook']);
         });
     });
 });
