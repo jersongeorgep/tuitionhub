@@ -30,6 +30,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/chapters/{chapter}', [CurriculumController::class, 'showChapter']);
         Route::post('/chapters/{chapter}/progress', [CurriculumController::class, 'recordProgress']);
         Route::post('/chapters/{chapter}/quiz', [CurriculumController::class, 'submitQuiz']);
+        Route::post('/chapters/{chapter}/tutor', [CurriculumController::class, 'askTutor']);
 
         // Personal Vocabulary Notebook
         Route::get('/student/vocabulary', [CurriculumController::class, 'listVocabulary']);

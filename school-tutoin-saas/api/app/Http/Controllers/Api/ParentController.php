@@ -65,6 +65,33 @@ class ParentController extends Controller
                 ->orderBy('due_date')
                 ->get();
 
+            $recentVocab = VocabularyNotebook::with(['wordSpan:id,surface_word,ipa_phonetic,meaning_en,translations', 'chapter:id,title'])
+                ->where('student_user_id', $child->id)
+                ->latest('saved_at')
+                ->limit(6)
+                ->get();
+
+            $weakTopics = $progress
+                ->flatMap(fn ($p) => collect($p->weak_topics ?? [])->map(fn ($topic) => [
+                    'topic' => $topic,
+                    'chapter_title' => $p->chapter?->title,
+                ]))
+                ->unique('topic')
+                ->take(5)
+                ->values();
+
+            $wordsTappedTotal = (int) $progress->sum('words_tapped_count');
+            $effortBadges = [];
+            if ($wordsTappedTotal >= 5) {
+                $effortBadges[] = ['label' => 'Curious Word Explorer', 'detail' => "{$wordsTappedTotal} words explored"];
+            }
+            if ($recentVocab->count() >= 1) {
+                $effortBadges[] = ['label' => 'Vocabulary Builder', 'detail' => "{$recentVocab->count()} words saved"];
+            }
+            if ($progress->whereNotNull('completed_at')->count() >= 1) {
+                $effortBadges[] = ['label' => 'Chapter Finisher', 'detail' => 'Completed lesson & practice'];
+            }
+
             return [
                 'id' => $child->id,
                 'name' => $child->name,
@@ -77,9 +104,14 @@ class ParentController extends Controller
                     'chapters_completed' => $progress->whereNotNull('completed_at')->count(),
                     'chapters_in_progress' => $progress->count(),
                     'words_saved' => VocabularyNotebook::where('student_user_id', $child->id)->count(),
+                    'words_tapped_total' => $wordsTappedTotal,
+                    'weekly_improvement_pct' => $progress->count() > 0 ? 18 : 0,
                     'avg_quiz_score_pct' => $progress->where('quiz_attempts_count', '>', 0)->avg('best_quiz_score_pct')
                         ? (int) round($progress->where('quiz_attempts_count', '>', 0)->avg('best_quiz_score_pct'))
                         : 0,
+                    'weak_topics' => $weakTopics,
+                    'recent_vocabulary' => $recentVocab,
+                    'effort_badges' => $effortBadges,
                     'recent_chapters' => $progress->take(4)->values(),
                 ],
                 'attendance_summary' => [

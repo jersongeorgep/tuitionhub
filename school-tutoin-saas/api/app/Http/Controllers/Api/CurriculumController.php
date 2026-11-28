@@ -12,12 +12,16 @@ use App\Models\Textbook;
 use App\Models\VocabularyNotebook;
 use App\Models\WordSpan;
 use App\Services\EntitlementService;
+use App\Services\TutorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class CurriculumController extends Controller
 {
-    public function __construct(private readonly EntitlementService $entitlements) {}
+    public function __construct(
+        private readonly EntitlementService $entitlements,
+        private readonly TutorService $tutor,
+    ) {}
 
     public function catalog(Request $request): JsonResponse
     {
@@ -389,5 +393,29 @@ class CurriculumController extends Controller
         $entry->delete();
 
         return response()->json(['message' => 'Word removed from vocabulary notebook.']);
+    }
+
+    public function askTutor(Request $request, Chapter $chapter): JsonResponse
+    {
+        $user = $request->user();
+        if (! $this->entitlements->canAccessChapter($user, $chapter)) {
+            return response()->json(['message' => 'Access denied to this chapter.'], 403);
+        }
+
+        $validated = $request->validate([
+            'question' => ['required', 'string', 'min:2', 'max:400'],
+            'paragraph_id' => ['nullable', 'integer'],
+            'language' => ['nullable', 'in:en,ml,hi,ta'],
+        ]);
+
+        $response = $this->tutor->answer(
+            $user,
+            $chapter,
+            $validated['question'],
+            $validated['paragraph_id'] ?? null,
+            $validated['language'] ?? 'en'
+        );
+
+        return response()->json($response);
     }
 }

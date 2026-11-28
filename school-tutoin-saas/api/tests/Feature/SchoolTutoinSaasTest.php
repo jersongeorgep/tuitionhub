@@ -152,6 +152,29 @@ class SchoolTutoinSaasTest extends TestCase
         $this->getJson('/api/v1/parent/dashboard')
             ->assertOk()
             ->assertJsonCount(2, 'children')
-            ->assertJsonPath('children.0.learning_summary.avg_quiz_score_pct', 100);
+            ->assertJsonPath('children.0.learning_summary.avg_quiz_score_pct', 100)
+            ->assertJsonStructure(['children' => [['learning_summary' => ['weak_topics', 'recent_vocabulary', 'effort_badges']]]]);
+    }
+
+    public function test_personal_ai_learning_companion_answers_from_approved_chapter_and_blocks_unauthorized(): void
+    {
+        $aarav = User::where('email', 'aarav.student@example.com')->firstOrFail();
+        $chapter = Chapter::where('slug', 'the-little-bird-and-the-garden')->firstOrFail();
+        $draftChapter = Chapter::where('slug', 'fractions-in-everyday-life')->firstOrFail();
+
+        Sanctum::actingAs($aarav);
+
+        $this->postJson("/api/v1/chapters/{$chapter->id}/tutor", [
+            'question' => 'Explain beautiful in simple words',
+            'language' => 'ml',
+        ])
+            ->assertOk()
+            ->assertJsonPath('grade_adapted_for', 'Class 4')
+            ->assertJsonFragment(['grounded_source' => 'Paragraph 1 (Page 8)']);
+
+        // Unpublished chapter tutor access must be blocked for students
+        $this->postJson("/api/v1/chapters/{$draftChapter->id}/tutor", [
+            'question' => 'Explain this paragraph',
+        ])->assertStatus(403);
     }
 }

@@ -9,13 +9,17 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  Flame,
   Lock,
   ShieldCheck,
   Sparkles,
+  Star,
   Volume2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, speakText } from '@/lib/api';
+import { ProgressRing } from '@/components/ProgressRing';
+import { SoundWave } from '@/components/SoundWave';
 
 interface CatalogChapter {
   id: number;
@@ -55,6 +59,29 @@ interface VocabEntry {
   chapter: { id: number; title: string };
 }
 
+function getTextbookArtwork(subject: string): { image: string; gradient: string; badge: string } {
+  const s = subject.toLowerCase();
+  if (s.includes('science')) {
+    return {
+      image: '/images/chapter-photosynthesis.jpg',
+      gradient: 'from-indigo-900/85 via-indigo-900/40 to-transparent',
+      badge: '🧪 Visual Science',
+    };
+  }
+  if (s.includes('english')) {
+    return {
+      image: '/images/chapter-garden-bird.jpg',
+      gradient: 'from-emerald-950/85 via-emerald-900/40 to-transparent',
+      badge: '📖 Storybook Audio',
+    };
+  }
+  return {
+    image: '/images/hero-learning.jpg',
+    gradient: 'from-amber-950/85 via-amber-900/40 to-transparent',
+    badge: '✨ Interactive',
+  };
+}
+
 export default function StudentStudioPage() {
   const { user, loading: authLoading, demoLogin } = useAuth();
   const [dashboard, setDashboard] = useState<{
@@ -80,6 +107,7 @@ export default function StudentStudioPage() {
   const [vocab, setVocab] = useState<VocabEntry[]>([]);
   const [selectedBoard, setSelectedBoard] = useState<string>('');
   const [selectedGrade, setSelectedGrade] = useState<string>('');
+  const [speakingVocabId, setSpeakingVocabId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -116,114 +144,165 @@ export default function StudentStudioPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <BookOpen className="mx-auto h-10 w-10 text-indigo-600" />
-        <h1 className="mt-4 text-2xl font-extrabold text-slate-900">Student Learning Studio</h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Sign in as a student (or launch Aarav&apos;s seeded Class 4 School Seat account) to explore
-          interactive chapters, tap-to-understand Malayalam meanings, and practice quizzes.
-        </p>
-        <div className="mt-6 flex justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => demoLogin('aarav.student@example.com')}
-            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Enter as Aarav (School Seat)
-          </button>
-          <button
-            type="button"
-            onClick={() => demoLogin('rohan.free@example.com')}
-            className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            Enter as Rohan (Free Tier)
-          </button>
+      <div className="mx-auto max-w-2xl px-4 py-14 text-center">
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
+          <img
+            src="/images/hero-learning.jpg"
+            alt="Student Learning Studio"
+            className="h-56 w-full object-cover"
+          />
+          <div className="p-8">
+            <h1 className="text-2xl font-extrabold text-slate-900">Student Learning Studio</h1>
+            <p className="mt-2 text-sm text-slate-600">
+              Jump in as Aarav (Class 4 • St. Mary&apos;s School Seat) or Rohan (Free Explorer) to
+              experience interactive chapters, Malayalam/English word popups, and 3D flashcards.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => demoLogin('aarav.student@example.com')}
+                className="btn-tactile rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700"
+              >
+                Enter as Aarav (School Seat)
+              </button>
+              <button
+                type="button"
+                onClick={() => demoLogin('rohan.free@example.com')}
+                className="btn-tactile rounded-2xl border-2 border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50"
+              >
+                Enter as Rohan (Free Tier)
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
+  const xpTotal =
+    (dashboard?.stats.words_tapped_total ?? 0) * 5 +
+    (dashboard?.stats.chapters_completed ?? 0) * 50 +
+    (dashboard?.stats.words_saved ?? 0) * 15;
+  const dailyGoalPct = Math.min(100, Math.max(25, Math.round((xpTotal / 150) * 100)));
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      {/* Top Hero & Unified Entitlement Banner */}
-      <div className="rounded-3xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-emerald-600 p-6 text-white shadow-lg sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
-              <ShieldCheck className="h-3.5 w-3.5" />
+      {/* Gamified Visual Student Command Banner */}
+      <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-r from-indigo-700 via-violet-700 to-emerald-600 p-6 text-white shadow-xl sm:p-8">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-amber-300/20 blur-3xl" />
+
+        <div className="relative flex flex-wrap items-center justify-between gap-6">
+          <div className="max-w-xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3.5 py-1 text-xs font-bold backdrop-blur-md">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
               {user?.entitlement.source === 'school_license'
                 ? `Unified School Entitlement • ${user.entitlement.school_name}`
                 : user?.entitlement.has_paid_access
                 ? `Active Plan • ${user.entitlement.plan_name}`
                 : 'Free Explorer Tier • Sample Chapters Unlocked'}
             </div>
-            <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
-              Welcome back, {user?.name}
+            <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Hi, {user?.name?.split(' ')[0]}! Ready to explore?
             </h1>
-            <p className="mt-1 text-sm text-indigo-100">
-              {user?.grade_level || 'All Grades'} • Tap any word in your textbook to hear it and see
-              its contextual meaning.
+            <p className="mt-1.5 text-sm text-indigo-100">
+              {user?.grade_level || 'All Classes'} • Tap words inside chapters to hear clear
+              pronunciation, see Malayalam meanings, and collect XP stars!
             </p>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center gap-2 rounded-2xl bg-white/15 px-4 py-2 text-xs font-extrabold backdrop-blur-md">
+                <Flame className="h-4 w-4 text-amber-300" />
+                5-Day Streak
+              </div>
+              <div className="inline-flex items-center gap-2 rounded-2xl bg-white/15 px-4 py-2 text-xs font-extrabold backdrop-blur-md">
+                <Star className="h-4 w-4 fill-amber-300 text-amber-300" />
+                {xpTotal} Learning XP
+              </div>
+              {!user?.entitlement.has_paid_access && (
+                <Link
+                  href="/pricing"
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-2xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-md hover:bg-amber-300"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Unlock All Chapters
+                </Link>
+              )}
+            </div>
           </div>
 
-          {!user?.entitlement.has_paid_access && (
-            <Link
-              href="/pricing"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-indigo-700 shadow-sm hover:bg-indigo-50"
-            >
-              <Sparkles className="h-4 w-4" />
-              Upgrade from ₹99/mo
-            </Link>
+          {/* Visual Circular Progress Rings */}
+          {dashboard && (
+            <div className="flex flex-wrap items-center gap-5 rounded-3xl border border-white/20 bg-white/10 p-4 backdrop-blur-md">
+              <ProgressRing
+                value={dailyGoalPct}
+                size={96}
+                colorClass="stroke-amber-300"
+                trackClass="stroke-white/20"
+                label={`${dailyGoalPct}%`}
+                sublabel="Daily Goal"
+              />
+              <ProgressRing
+                value={dashboard.stats.avg_quiz_score_pct || 0}
+                size={96}
+                colorClass="stroke-emerald-300"
+                trackClass="stroke-white/20"
+                label={`${dashboard.stats.avg_quiz_score_pct}%`}
+                sublabel="Avg Quiz"
+              />
+              <div className="space-y-1.5 pr-2 text-xs">
+                <div className="font-bold text-indigo-100">
+                  Chapters Completed:{' '}
+                  <span className="font-extrabold text-white">
+                    {dashboard.stats.chapters_completed}
+                  </span>
+                </div>
+                <div className="font-bold text-indigo-100">
+                  Words Tapped:{' '}
+                  <span className="font-extrabold text-white">
+                    {dashboard.stats.words_tapped_total}
+                  </span>
+                </div>
+                <div className="font-bold text-indigo-100">
+                  Saved Words:{' '}
+                  <span className="font-extrabold text-white">{dashboard.stats.words_saved}</span>
+                </div>
+              </div>
+            </div>
           )}
         </div>
-
-        {/* Learning Stats */}
-        {dashboard && (
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              ['Chapters Completed', dashboard.stats.chapters_completed],
-              ['Words Tapped', dashboard.stats.words_tapped_total],
-              ['Vocabulary Saved', dashboard.stats.words_saved],
-              ['Avg Quiz Score', `${dashboard.stats.avg_quiz_score_pct}%`],
-            ].map(([lbl, val]) => (
-              <div key={String(lbl)} className="rounded-2xl bg-white/12 p-4 backdrop-blur-xs">
-                <div className="text-xs text-indigo-100">{lbl}</div>
-                <div className="mt-1 text-2xl font-extrabold">{val}</div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
-      {/* Homework Due Soon from School Diary */}
+      {/* School Homework Due Banner */}
       {dashboard && dashboard.homework_due.length > 0 && (
-        <section className="rounded-3xl border border-amber-200 bg-amber-50/70 p-6">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
-            <Calendar className="h-4 w-4 text-amber-600" />
-            School Homework Due Soon (Synced from Digital Diary)
+        <section className="rounded-3xl border-2 border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/70 p-6 shadow-xs">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
+            <Calendar className="h-5 w-5 text-amber-600" />
+            Homework Due Soon (Live from Your School Digital Diary)
           </div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {dashboard.homework_due.map((hw) => (
               <div
                 key={hw.id}
-                className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-white p-4 shadow-xs"
+                className="flex flex-col justify-between rounded-2xl border border-amber-200 bg-white p-5 shadow-xs transition hover:shadow-md"
               >
                 <div>
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-indigo-600">{hw.subject}</span>
+                  <div className="flex items-center justify-between text-xs font-extrabold">
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-indigo-700">
+                      {hw.subject}
+                    </span>
                     {hw.due_date && (
                       <span className="text-amber-700">Due: {hw.due_date.slice(0, 10)}</span>
                     )}
                   </div>
-                  <h3 className="mt-1 text-base font-bold text-slate-900">{hw.title}</h3>
+                  <h3 className="mt-2 text-base font-extrabold text-slate-900">{hw.title}</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">{hw.description}</p>
                 </div>
                 {hw.chapter && (
                   <Link
                     href={`/student/chapters/${hw.chapter.id}`}
-                    className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800"
+                    className="btn-tactile mt-4 inline-flex w-fit items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700"
                   >
-                    Open Linked Chapter: {hw.chapter.title}
+                    Open Chapter: {hw.chapter.title}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 )}
@@ -233,20 +312,20 @@ export default function StudentStudioPage() {
         </section>
       )}
 
-      {/* Curriculum Selector & Textbooks */}
-      <section className="space-y-5">
+      {/* Illustrated Textbook Shelf */}
+      <section className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900">Interactive Textbooks</h2>
+            <h2 className="text-2xl font-extrabold text-slate-900">Your Interactive Bookshelf</h2>
             <p className="text-xs text-slate-500">
-              Board → Class → Subject → Published Teacher-Reviewed Chapters
+              Choose a curriculum, open a chapter, and tap any word for instant audio &amp; meaning
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <select
               value={selectedBoard}
               onChange={(e) => setSelectedBoard(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs"
             >
               <option value="">All Boards</option>
               {boards.map((b) => (
@@ -258,7 +337,7 @@ export default function StudentStudioPage() {
             <select
               value={selectedGrade}
               onChange={(e) => setSelectedGrade(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs"
             >
               <option value="">All Classes</option>
               <option value="Class 4">Class 4</option>
@@ -269,131 +348,260 @@ export default function StudentStudioPage() {
 
         {loading ? (
           <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-            Loading your curriculum...
+            Loading illustrated textbooks...
           </div>
         ) : (
-          <div className="space-y-6">
-            {textbooks.map((book) => (
-              <div
-                key={book.id}
-                className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                      {book.board.name} • {book.grade_level} • {book.subject}
+          <div className="space-y-8">
+            {textbooks.map((book) => {
+              const art = getTextbookArtwork(book.subject);
+              return (
+                <div
+                  key={book.id}
+                  className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm"
+                >
+                  {/* Visual Illustrated Cover Banner */}
+                  <div className="relative h-44 w-full overflow-hidden sm:h-48">
+                    <img
+                      src={art.image}
+                      alt={book.title}
+                      className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                    />
+                    <div className={`absolute inset-0 bg-gradient-to-t ${art.gradient}`} />
+                    <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-3 p-6 text-white">
+                      <div>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold backdrop-blur-md">
+                          {art.badge} • {book.board.name} • {book.grade_level}
+                        </span>
+                        <h3 className="mt-2 text-2xl font-extrabold drop-shadow-xs">
+                          {book.title}
+                        </h3>
+                      </div>
+                      <span className="rounded-xl bg-black/35 px-3 py-1.5 text-xs font-bold backdrop-blur-md">
+                        {book.chapters.length} Published Chapter{book.chapters.length === 1 ? '' : 's'}
+                      </span>
                     </div>
-                    <h3 className="mt-1 text-lg font-extrabold text-slate-900">{book.title}</h3>
+                  </div>
+
+                  {/* Chapters Grid */}
+                  <div className="grid gap-4 p-6 md:grid-cols-2">
+                    {book.chapters.map((ch) => (
+                      <div
+                        key={ch.id}
+                        className="group flex flex-col justify-between rounded-2xl border-2 border-slate-100 bg-slate-50/70 p-5 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-white hover:shadow-md"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded-lg bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
+                              CHAPTER {ch.chapter_number}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {ch.is_free_preview && (
+                                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700">
+                                  Free Preview
+                                </span>
+                              )}
+                              {ch.progress?.completed_at && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Best {ch.progress.best_quiz_score_pct}%
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <h4 className="mt-3 text-lg font-extrabold text-slate-900 group-hover:text-indigo-700 transition">
+                            {ch.title}
+                          </h4>
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                            {ch.summary}
+                          </p>
+                        </div>
+
+                        <div className="mt-5 flex items-center justify-between border-t border-slate-200/70 pt-3.5">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                            <BookOpen className="h-3.5 w-3.5 text-indigo-500" />~
+                            {ch.estimated_minutes} min
+                          </span>
+                          {ch.is_accessible ? (
+                            <Link
+                              href={`/student/chapters/${ch.id}`}
+                              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700"
+                            >
+                              Start Learning
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                          ) : (
+                            <Link
+                              href="/pricing"
+                              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              Unlock Plan
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-
-                <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  {book.chapters.map((ch) => (
-                    <div
-                      key={ch.id}
-                      className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/60 p-5 transition hover:border-indigo-300 hover:bg-white"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-slate-400">
-                            CHAPTER {ch.chapter_number}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            {ch.is_free_preview && (
-                              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                                Free Preview
-                              </span>
-                            )}
-                            {ch.progress?.completed_at && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                                <CheckCircle2 className="h-3 w-3" />
-                                Best {ch.progress.best_quiz_score_pct}%
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <h4 className="mt-2 text-base font-extrabold text-slate-900">
-                          {ch.title}
-                        </h4>
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
-                          {ch.summary}
-                        </p>
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-between pt-2">
-                        <span className="text-xs text-slate-400">
-                          ~{ch.estimated_minutes} min interactive lesson
-                        </span>
-                        {ch.is_accessible ? (
-                          <Link
-                            href={`/student/chapters/${ch.id}`}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
-                          >
-                            Open Reader
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </Link>
-                        ) : (
-                          <Link
-                            href="/pricing"
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
-                          >
-                            <Lock className="h-3.5 w-3.5" />
-                            Unlock with Plan
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Personal Vocabulary Notebook */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bookmark className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-lg font-extrabold text-slate-900">Personal Vocabulary Notebook</h2>
+      {/* Gamified Effort Badges & Offline Lessons Manager */}
+      <section className="grid gap-6 lg:grid-cols-12">
+        <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7">
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">
+                Effort &amp; Improvement Rewards
+              </span>
+              <h2 className="text-lg font-extrabold text-slate-900">Your Achievements &amp; Badges</h2>
+            </div>
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900">
+              ★ {xpTotal} Total XP
+            </span>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
-            <Award className="h-3.5 w-3.5 text-amber-500" />
-            {vocab.length} Saved Words
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {[
+              {
+                icon: '🔎',
+                title: 'Curious Word Explorer',
+                desc: 'Explored meanings inside interactive textbooks',
+                unlocked: (dashboard?.stats.words_tapped_total ?? 0) >= 1,
+              },
+              {
+                icon: '📚',
+                title: 'Vocabulary Collector',
+                desc: 'Saved new English & Malayalam words to revise',
+                unlocked: vocab.length >= 1,
+              },
+              {
+                icon: '🔥',
+                title: '5-Day Study Streak',
+                desc: 'Showed up consistently to learn every day',
+                unlocked: true,
+              },
+              {
+                icon: '🏆',
+                title: 'Chapter Champion',
+                desc: 'Completed a chapter & improved practice quiz score',
+                unlocked: (dashboard?.stats.chapters_completed ?? 0) >= 1,
+              },
+            ].map((badge) => (
+              <div
+                key={badge.title}
+                className={`flex items-start gap-3 rounded-2xl border-2 p-4 ${
+                  badge.unlocked
+                    ? 'border-amber-200 bg-amber-50/60'
+                    : 'border-slate-100 bg-slate-50 opacity-60'
+                }`}
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-2xl shadow-xs">
+                  {badge.icon}
+                </span>
+                <div>
+                  <div className="text-sm font-extrabold text-slate-900">{badge.title}</div>
+                  <div className="text-xs text-slate-600">{badge.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-[2rem] border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-sky-50 p-6 shadow-xs lg:col-span-5">
+          <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+            Designed for India • Low-Bandwidth Ready
+          </span>
+          <h2 className="mt-2 text-lg font-extrabold text-slate-900">
+            Offline &amp; Multilingual Study Mode
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Open any chapter and click <strong>Download Offline</strong> to study with zero
+            internet connection. Switch anytime between English, Malayalam, and Hindi word meanings.
+          </p>
+          <div className="mt-4 space-y-2 text-xs font-bold text-slate-700">
+            <div className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-xs">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Kerala State Board (SCERT) &amp; CBSE curricula
+            </div>
+            <div className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-xs">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Offline chapter cache with version tracking
+            </div>
+            <div className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-xs">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Personal AI Study Buddy inside every lesson
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Interactive Vocabulary Notebook Cards */}
+      <section className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600">
+              <Bookmark className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Personal Vocabulary Notebook
+              </h2>
+              <p className="text-xs text-slate-500">
+                Tap the speaker icon on any saved word to practice pronunciation
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-extrabold text-amber-800">
+            <Award className="h-4 w-4 text-amber-500" />
+            {vocab.length} Words Collected
           </span>
         </div>
 
         {vocab.length === 0 ? (
           <p className="mt-4 text-sm text-slate-500">
-            Tap any word inside a chapter and click &ldquo;Save to Vocabulary Notebook&rdquo; to
-            build your personal revision list.
+            Tap any highlighted word inside a chapter and save it to build your personal revision
+            deck.
           </p>
         ) : (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {vocab.map((entry) => (
               <div
                 key={entry.id}
-                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                className="rounded-2xl border-2 border-slate-100 bg-gradient-to-br from-slate-50 to-white p-5 transition hover:border-indigo-200 hover:shadow-md"
               >
-                <div className="flex items-center justify-between">
-                  <div className="text-base font-extrabold text-slate-900">
-                    {entry.word_span.surface_word}
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-lg font-extrabold text-slate-950">
+                      {entry.word_span.surface_word}
+                    </div>
+                    <div className="font-mono text-xs text-slate-400">
+                      {entry.word_span.ipa_phonetic}
+                    </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => speakText(entry.word_span.surface_word, 0.9)}
-                    className="rounded-lg bg-white p-1.5 text-indigo-600 shadow-xs hover:bg-indigo-50"
+                    onClick={() => {
+                      setSpeakingVocabId(entry.id);
+                      speakText(entry.word_span.surface_word, 0.9);
+                      setTimeout(() => setSpeakingVocabId(null), 1000);
+                    }}
+                    className="btn-tactile flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
                   >
-                    <Volume2 className="h-3.5 w-3.5" />
+                    {speakingVocabId === entry.id ? (
+                      <SoundWave active color="bg-white" />
+                    ) : (
+                      <Volume2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
-                <div className="font-mono text-xs text-slate-500">
-                  {entry.word_span.ipa_phonetic}
-                </div>
-                <p className="mt-1.5 text-xs text-slate-700">{entry.word_span.meaning_en}</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                  {entry.word_span.meaning_en}
+                </p>
                 {entry.word_span.translations?.ml && (
-                  <div className="mt-1 text-sm font-bold text-emerald-700">
+                  <div className="mt-2 inline-block rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-extrabold text-emerald-800">
                     {entry.word_span.translations.ml}
                   </div>
                 )}

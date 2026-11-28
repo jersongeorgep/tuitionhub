@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, ApiError } from '@/lib/api';
+import { ProgressRing } from '@/components/ProgressRing';
 
 interface SchoolDashboardData {
   school: {
@@ -280,70 +281,86 @@ export default function SchoolErpPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
-      {/* School Header */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-              Tenant Isolated Workspace • {data.school.code} • {data.school.academic_year}
-            </span>
-            <h1 className="mt-2 text-2xl font-extrabold text-slate-900">{data.school.name}</h1>
-            <p className="text-xs text-slate-500">
-              {data.school.city} • License: {data.license?.plan?.name || 'School License'} (
-              {data.license?.status?.toUpperCase()})
-            </p>
-          </div>
-          <div className="w-full max-w-xs rounded-2xl bg-slate-50 p-4">
-            <div className="flex justify-between text-xs font-bold text-slate-700">
-              <span>School Seat Quota</span>
-              <span>
-                {data.metrics.seats_used} / {data.metrics.seat_quota} seats
+      {/* Illustrated School Header */}
+      <div className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
+        <div className="relative h-44 w-full sm:h-52">
+          <img
+            src="/images/school-campus-dashboard.jpg"
+            alt={data.school.name}
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-slate-950/65 to-indigo-950/50" />
+          <div className="absolute inset-0 flex flex-wrap items-center justify-between gap-4 p-6 text-white">
+            <div>
+              <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-extrabold text-emerald-200 backdrop-blur-md">
+                Tenant Isolated Workspace • {data.school.code} • {data.school.academic_year}
               </span>
+              <h1 className="mt-2.5 text-2xl font-extrabold sm:text-3xl">{data.school.name}</h1>
+              <p className="mt-1 text-xs text-emerald-100">
+                {data.school.city} • License: {data.license?.plan?.name || 'School License'} (
+                {data.license?.status?.toUpperCase()})
+              </p>
             </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${seatPct}%` }} />
+            <div className="flex items-center gap-4 rounded-3xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
+              <ProgressRing
+                value={seatPct}
+                size={76}
+                strokeWidth={8}
+                colorClass="stroke-emerald-300"
+                trackClass="stroke-white/20"
+                label={`${seatPct}%`}
+                sublabel="Seats"
+              />
+              <div className="pr-2 text-xs">
+                <div className="font-extrabold text-white">School Seat Quota</div>
+                <div className="text-emerald-200">
+                  {data.metrics.seats_used} / {data.metrics.seat_quota} active
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            ['Active Students', data.metrics.total_students],
-            ['Present Today', data.metrics.present_today],
-            ['Classrooms', data.metrics.classrooms_count],
-            ['Pending Fees', `₹${data.metrics.pending_fees_inr.toLocaleString('en-IN')}`],
-          ].map(([k, v]) => (
-            <div key={String(k)} className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-              <div className="text-xs text-slate-500">{k}</div>
-              <div className="mt-1 text-2xl font-extrabold text-slate-900">{v}</div>
-            </div>
-          ))}
-        </div>
+        <div className="p-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ['Active Students', data.metrics.total_students],
+              ['Present Today', data.metrics.present_today],
+              ['Classrooms', data.metrics.classrooms_count],
+              ['Pending Fees', `₹${data.metrics.pending_fees_inr.toLocaleString('en-IN')}`],
+            ].map(([k, v]) => (
+              <div key={String(k)} className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                <div className="text-xs text-slate-500">{k}</div>
+                <div className="mt-1 text-2xl font-extrabold text-slate-900">{v}</div>
+              </div>
+            ))}
+          </div>
 
-        {/* Workspace Tabs */}
-        <div className="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-          {(
-            [
-              ['overview', 'Daily Attendance & Overview', CalendarCheck],
-              ['students', 'Students & Bulk CSV Import', Users],
-              ['diary', 'Digital Diary & Homework', BookOpen],
-              ['notices_fees', 'Notices & Fees', Receipt],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                tab === id
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
+          {/* Workspace Tabs */}
+          <div className="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+            {(
+              [
+                ['overview', 'Daily Attendance & Overview', CalendarCheck],
+                ['students', 'Students & Bulk CSV Import', Users],
+                ['diary', 'Digital Diary & Homework', BookOpen],
+                ['notices_fees', 'Notices & Fees', Receipt],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`btn-tactile inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                  tab === id
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
