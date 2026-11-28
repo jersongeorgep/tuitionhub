@@ -1,0 +1,393 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Board;
+use App\Models\Chapter;
+use App\Models\DiaryEntry;
+use App\Models\QuizAttempt;
+use App\Models\StudentChapterProgress;
+use App\Models\Textbook;
+use App\Models\VocabularyNotebook;
+use App\Models\WordSpan;
+use App\Services\EntitlementService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class CurriculumController extends Controller
+{
+    public function __construct(private readonly EntitlementService $entitlements) {}
+
+    public function catalog(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $entitlement = $user ? $this->entitlements->resolveForStudent($user) : ['has_paid_access' => false, 'source' => 'guest', 'plan_name' => 'Guest Preview'];
+
+        $boards = Board::query()->orderBy('name')->get(['id', 'name', 'code', 'region', 'description']);
+
+        $textbooksQuery = Textbook::query()
+            ->with([
+                'board:id,name,code',
+                'publisher:id,name,license_type',
+                'versions' => fn ($q) => $q->where('status', 'published')->latest('published_at'),
+                'versions.chapters' => fn ($q) => $q->where('review_status', 'published')->orderBy('chapter_number'),
+            ]);
+
+        if ($request->filled('board_id')) {
+            $textbooksQuery->where('board_id', $request->integer('board_id'));
+        }
+        if ($request->filled('grade_level')) {
+            $textbooksQuery->where('grade_level', $request->string('grade_level'));
+        }
+        if ($request->filled('subject')) {
+            $textbooksQuery->where('subject', $request->string('subject'));
+        }
+
+        $progressByChapter = $user
+            ? StudentChapterProgress::where('student_user_id', $user->id)->get()->keyBy('chapter_id')
+            : collect();
+
+        $textbooks = $textbooksQuery->get()->map(function (Textbook $book) use ($entitlement, $progressByChapter) {
+            $version = $book->versions->first();
+            $chapters = $version ? $version->chapters->map(function (Chapter $ch) use ($entitlement, $progressByChapter) {
+                $prog = $progressByChapter->get($ch->id);
+
+                return [
+                    'id' => $ch->id,
+                    'chapter_number' => $ch->chapter_number,
+                    'title' => $ch->title,
+                    'slug' => $ch->slug,
+                    'summary' => $ch->summary,
+                    'estimated_minutes' => $ch->estimated_minutes,
+                    'is_free_preview' => $ch->is_free_preview,
+                    'is_accessible' => $ch->is_free_preview || $entitlement['has_paid_access'],
+                    'version_hash' => $ch->version_hash,
+                    'progress' => $prog ? [
+                        'paragraphs_read_count' => $prog->paragraphs_read_count,
+                        'words_tapped_count' => $prog->words_tapped_count,
+                        'best_quiz_score_pct' => $prog->best_quiz_score_pct,
+                        'completed_at' => $prog->completed_at?->toIso8601String(),
+                    ] : null,
+                ];
+            })->values() : [];
+
+            return [
+                'id' => $book->id,
+                'title' => $book->title,
+                'syllabus_name' => $book->syllabus_name,
+                'grade_level' => $book->grade_level,
+                'grade_band' => $book->grade_band,
+                'subject' => $book->subject,
+                'language' => $book->language,
+                'cover_theme' => $book->cover_theme,
+                'board' => $book->board,
+                'publisher' => $book->publisher,
+                'version_number' => $version?->version_number,
+                'chapters' => $chapters,
+            ];
+        })->filter(fn ($book) => count($book['chapters']) > 0)->values();
+
+        return response()->json([
+            'boards' => $boards,
+            'entitlement' => $entitlement,
+            'textbooks' => $textbooks,
+        ]);
+    }
+
+    public function showChapter(Request $request, Chapter $chapter): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $this->entitlements->canAccessChapter($user, $chapter)) {
+            $reason = $chapter->review_status !== 'published'
+                ? 'This chapter is currently pending teacher review and has not been published yet.'
+                : 'This chapter requires an active Student Plan or School License.';
+
+            return response()->json([
+                'message' => $reason,
+                'requires_upgrade' => $chapter->review_status === 'published',
+                'review_status' => $chapter->review_status,
+            ], 403);
+        }
+
+        $chapter->load([
+            'textbookVersion.textbook.board',
+            'textbookVersion.textbook.publisher',
+            'paragraphs.wordSpans',
+            'questions',
+        ]);
+
+        $savedWordIds = VocabularyNotebook::where('student_user_id', $user->id)
+            ->where('chapter_id', $chapter->id)
+            ->pluck('word_span_id')
+            ->all();
+
+        $progress = StudentChapterProgress::firstOrCreate(
+            ['student_user_id' => $user->id, 'chapter_id' => $chapter->id],
+            ['last_accessed_at' => now()]
+        );
+        $progress->update(['last_accessed_at' => now()]);
+
+        return response()->json([
+            'chapter' => [
+                'id' => $chapter->id,
+                'chapter_number' => $chapter->chapter_number,
+                'title' => $chapter->title,
+                'summary' => $chapter->summary,
+                'learning_objectives' => $chapter->learning_objectives ?? [],
+                'key_concepts' => $chapter->key_concepts ?? [],
+                'slide_outline' => $chapter->slide_outline ?? [],
+                'worksheet_items' => $chapter->worksheet_items ?? [],
+                'flashcards' => $chapter->flashcards ?? [],
+                'estimated_minutes' => $chapter->estimated_minutes,
+                'is_free_preview' => $chapter->is_free_preview,
+                'review_status' => $chapter->review_status,
+                'source_reference' => $chapter->source_reference,
+                'version_hash' => $chapter->version_hash,
+                'textbook' => $chapter->textbookVersion?->textbook,
+                'paragraphs' => $chapter->paragraphs->map(fn ($p) => [
+                    'id' => $p->id,
+                    'order_index' => $p->order_index,
+                    'page_number' => $p->page_number,
+                    'heading' => $p->heading,
+                    'body_text' => $p->body_text,
+                    'simple_explanation' => $p->simple_explanation,
+                    'illustration_caption' => $p->illustration_caption,
+                    'word_spans' => $p->wordSpans->map(fn ($w) => [
+                        'id' => $w->id,
+                        'start_offset' => $w->start_offset,
+                        'end_offset' => $w->end_offset,
+                        'surface_word' => $w->surface_word,
+                        'lemma' => $w->lemma,
+                        'part_of_speech' => $w->part_of_speech,
+                        'ipa_phonetic' => $w->ipa_phonetic,
+                        'meaning_en' => $w->meaning_en,
+                        'translations' => $w->translations ?? [],
+                        'simple_example' => $w->simple_example,
+                        'difficulty_level' => $w->difficulty_level,
+                        'is_saved' => in_array($w->id, $savedWordIds, true),
+                    ])->values(),
+                ])->values(),
+                'questions' => $chapter->questions->map(fn ($q) => [
+                    'id' => $q->id,
+                    'question_type' => $q->question_type,
+                    'difficulty' => $q->difficulty,
+                    'prompt' => $q->prompt,
+                    'options' => $q->options,
+                    'source_page' => $q->source_page,
+                    'order_index' => $q->order_index,
+                ])->values(),
+            ],
+            'progress' => $progress,
+        ]);
+    }
+
+    public function recordProgress(Request $request, Chapter $chapter): JsonResponse
+    {
+        $user = $request->user();
+        if (! $this->entitlements->canAccessChapter($user, $chapter)) {
+            return response()->json(['message' => 'Access denied to this chapter.'], 403);
+        }
+
+        $validated = $request->validate([
+            'paragraphs_read_count' => ['nullable', 'integer', 'min:0'],
+            'increment_word_taps' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'mark_completed' => ['nullable', 'boolean'],
+        ]);
+
+        $progress = StudentChapterProgress::firstOrCreate(
+            ['student_user_id' => $user->id, 'chapter_id' => $chapter->id],
+            ['last_accessed_at' => now()]
+        );
+
+        if (isset($validated['paragraphs_read_count'])) {
+            $progress->paragraphs_read_count = max($progress->paragraphs_read_count, $validated['paragraphs_read_count']);
+        }
+        if (! empty($validated['increment_word_taps'])) {
+            $progress->words_tapped_count += $validated['increment_word_taps'];
+        }
+        if (! empty($validated['mark_completed']) && ! $progress->completed_at) {
+            $progress->completed_at = now();
+        }
+        $progress->last_accessed_at = now();
+        $progress->save();
+
+        return response()->json(['progress' => $progress]);
+    }
+
+    public function submitQuiz(Request $request, Chapter $chapter): JsonResponse
+    {
+        $user = $request->user();
+        if (! $this->entitlements->canAccessChapter($user, $chapter)) {
+            return response()->json(['message' => 'Access denied to this chapter.'], 403);
+        }
+
+        $validated = $request->validate([
+            'answers' => ['required', 'array'],
+        ]);
+
+        $questions = $chapter->questions()->orderBy('order_index')->get();
+        $total = $questions->count();
+        if ($total === 0) {
+            return response()->json(['message' => 'No quiz questions available for this chapter.'], 422);
+        }
+
+        $correct = 0;
+        $graded = [];
+        $weakTopics = [];
+
+        foreach ($questions as $q) {
+            $submitted = trim((string) ($validated['answers'][(string) $q->id] ?? $validated['answers'][$q->id] ?? ''));
+            $isCorrect = mb_strtolower($submitted) === mb_strtolower(trim($q->correct_answer));
+            if ($isCorrect) {
+                $correct++;
+            } else {
+                $weakTopics[] = mb_substr($q->prompt, 0, 70);
+            }
+
+            $graded[] = [
+                'question_id' => $q->id,
+                'prompt' => $q->prompt,
+                'submitted_answer' => $submitted,
+                'correct_answer' => $q->correct_answer,
+                'is_correct' => $isCorrect,
+                'explanation' => $q->explanation,
+            ];
+        }
+
+        $scorePct = (int) round(($correct / $total) * 100);
+
+        $attempt = QuizAttempt::create([
+            'student_user_id' => $user->id,
+            'chapter_id' => $chapter->id,
+            'total_questions' => $total,
+            'correct_answers' => $correct,
+            'score_pct' => $scorePct,
+            'answers' => $graded,
+            'completed_at' => now(),
+        ]);
+
+        $progress = StudentChapterProgress::firstOrCreate(
+            ['student_user_id' => $user->id, 'chapter_id' => $chapter->id],
+            ['last_accessed_at' => now()]
+        );
+        $progress->quiz_attempts_count += 1;
+        $progress->best_quiz_score_pct = max($progress->best_quiz_score_pct, $scorePct);
+        $progress->weak_topics = $weakTopics;
+        if ($scorePct >= 60 && ! $progress->completed_at) {
+            $progress->completed_at = now();
+        }
+        $progress->last_accessed_at = now();
+        $progress->save();
+
+        return response()->json([
+            'attempt' => $attempt,
+            'score_pct' => $scorePct,
+            'correct_answers' => $correct,
+            'total_questions' => $total,
+            'results' => $graded,
+            'progress' => $progress,
+        ]);
+    }
+
+    public function studentDashboard(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $entitlement = $this->entitlements->resolveForStudent($user);
+
+        $progress = StudentChapterProgress::query()
+            ->with(['chapter.textbookVersion.textbook'])
+            ->where('student_user_id', $user->id)
+            ->latest('last_accessed_at')
+            ->get();
+
+        $vocabCount = VocabularyNotebook::where('student_user_id', $user->id)->count();
+
+        $classroomIds = $user->classroomEnrollments()->where('status', 'active')->pluck('classroom_id');
+        $homeworkDue = DiaryEntry::query()
+            ->with(['classroom:id,name', 'teacher:id,name', 'chapter:id,title'])
+            ->whereIn('classroom_id', $classroomIds)
+            ->orderBy('due_date')
+            ->limit(6)
+            ->get();
+
+        return response()->json([
+            'student' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'grade_level' => $user->grade_level,
+                'preferred_language' => $user->preferred_language,
+            ],
+            'entitlement' => $entitlement,
+            'stats' => [
+                'chapters_started' => $progress->count(),
+                'chapters_completed' => $progress->whereNotNull('completed_at')->count(),
+                'words_saved' => $vocabCount,
+                'words_tapped_total' => (int) $progress->sum('words_tapped_count'),
+                'avg_quiz_score_pct' => $progress->where('quiz_attempts_count', '>', 0)->avg('best_quiz_score_pct')
+                    ? (int) round($progress->where('quiz_attempts_count', '>', 0)->avg('best_quiz_score_pct'))
+                    : 0,
+            ],
+            'recent_progress' => $progress->take(5)->values(),
+            'homework_due' => $homeworkDue,
+        ]);
+    }
+
+    public function listVocabulary(Request $request): JsonResponse
+    {
+        $entries = VocabularyNotebook::query()
+            ->with(['wordSpan', 'chapter:id,title'])
+            ->where('student_user_id', $request->user()->id)
+            ->latest('saved_at')
+            ->get();
+
+        return response()->json(['entries' => $entries]);
+    }
+
+    public function saveVocabulary(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'word_span_id' => ['required', 'exists:word_spans,id'],
+            'notes' => ['nullable', 'string', 'max:240'],
+        ]);
+
+        $wordSpan = WordSpan::with('paragraph')->findOrFail($validated['word_span_id']);
+
+        $entry = VocabularyNotebook::updateOrCreate(
+            [
+                'student_user_id' => $request->user()->id,
+                'word_span_id' => $wordSpan->id,
+            ],
+            [
+                'chapter_id' => $wordSpan->paragraph->chapter_id,
+                'notes' => $validated['notes'] ?? null,
+                'saved_at' => now(),
+            ]
+        );
+
+        return response()->json(['entry' => $entry->load(['wordSpan', 'chapter:id,title'])], 201);
+    }
+
+    public function updateVocabulary(Request $request, VocabularyNotebook $entry): JsonResponse
+    {
+        abort_unless($entry->student_user_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'mastery_status' => ['required', 'in:learning,familiar,mastered'],
+            'notes' => ['nullable', 'string', 'max:240'],
+        ]);
+
+        $entry->update($validated);
+
+        return response()->json(['entry' => $entry->load(['wordSpan', 'chapter:id,title'])]);
+    }
+
+    public function deleteVocabulary(Request $request, VocabularyNotebook $entry): JsonResponse
+    {
+        abort_unless($entry->student_user_id === $request->user()->id, 403);
+        $entry->delete();
+
+        return response()->json(['message' => 'Word removed from vocabulary notebook.']);
+    }
+}

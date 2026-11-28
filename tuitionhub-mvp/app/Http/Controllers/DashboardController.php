@@ -1,0 +1,4 @@
+<?php
+namespace App\Http\Controllers;
+use Illuminate\Http\Request; use App\Models\Booking; use App\Models\TuitionListing;
+class DashboardController extends Controller { public function __invoke(Request $r){$user=$r->user(); $role=$user->getRoleNames()->first()??'student'; $bookings=Booking::with(['listing.subject','teacher','student'])->where(fn($q)=>$q->where('student_id',$user->id)->orWhere('teacher_id',$user->id))->latest()->limit(8)->get(); $stats=$role==='teacher'?['listings'=>$user->listings()->count(),'requests'=>$user->hasRole('teacher')?Booking::where('teacher_id',$user->id)->where('status','pending')->count():0,'earnings'=>Booking::where('teacher_id',$user->id)->where('payment_status','paid')->sum('amount')]:['bookings'=>$user->bookingsAsStudent()->count(),'upcoming'=>$user->bookingsAsStudent()->where('status','confirmed')->where('scheduled_at','>=',now())->count()]; return inertia('Dashboard',compact('role','bookings','stats'));} }

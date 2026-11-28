@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+vendor/
+
+# Build & Cache outputs
+.next/
+out/
+dist/
+build/
+public/build/
+public/hot
+storage/*.key
+bootstrap/cache/*.php
+!bootstrap/cache/.gitignore
+
+# Environment & Local Secrets
+.env
+.env.local
+.env.*.local
+.env.backup
+.env.production
+
+# Local SQLite databases & logs
+*.sqlite
+*.sqlite-journal
+*.log
+storage/logs/*
+!storage/logs/.gitignore
+
+# Testing & Coverage
+.phpunit.result.cache
+coverage/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
