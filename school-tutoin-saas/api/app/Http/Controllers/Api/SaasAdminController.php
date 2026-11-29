@@ -75,7 +75,7 @@ class SaasAdminController extends Controller
                 'chapters_pending_review' => Chapter::whereIn('review_status', ['draft', 'in_review'])->count(),
                 'payments_collected_inr' => (int) Payment::where('status', 'paid')->sum('amount_inr'),
             ],
-            'schools' => School::with(['licenses.plan'])->withCount('memberships')->latest()->get(),
+            'schools' => School::with(['licenses.plan'])->withCount(['memberships', 'classrooms'])->latest()->get(),
             'users' => User::with('schools:id,name,code')->latest()->limit(100)->get([
                 'id', 'name', 'email', 'role', 'phone', 'grade_level', 'preferred_language', 'is_active', 'created_at',
             ]),
@@ -93,6 +93,60 @@ class SaasAdminController extends Controller
             'textbooks' => Textbook::with(['board:id,name', 'publisher:id,name,license_type', 'versions'])->latest()->get(),
             'audit_logs' => AuditLog::with(['actor:id,name,email,role'])->latest('created_at')->limit(40)->get(),
         ]);
+    }
+
+    // ==================== SCHOOLS CRUD ====================
+
+    public function showSchool(Request $request, School $school): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $school->load([
+            'licenses.plan',
+            'classrooms' => fn ($q) => $q->withCount('enrollments'),
+            'memberships.user:id,name,email,role',
+            'notices' => fn ($q) => $q->latest('published_at')->limit(5),
+        ]);
+
+        return response()->json(['school' => $school]);
+    }
+
+    public function updateSchool(Request $request, School $school): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:160'],
+            'code' => ['required', 'string', 'max:32', Rule::unique('schools', 'code')->ignore($school->id)],
+            'board_default' => ['nullable', 'string', 'max:64'],
+            'email' => ['nullable', 'email', 'max:160'],
+            'phone' => ['nullable', 'string', 'max:24'],
+            'address' => ['nullable', 'string', 'max:400'],
+            'city' => ['nullable', 'string', 'max:64'],
+            'state' => ['nullable', 'string', 'max:64'],
+            'academic_year' => ['nullable', 'string', 'max:16'],
+            'status' => ['required', Rule::in(['pilot', 'active', 'suspended'])],
+            'is_verified' => ['nullable', 'boolean'],
+        ]);
+
+        $school->update($validated);
+
+        AuditLog::record('saas_admin.school_updated', $request->user()->id, $school->id, School::class, $school->id);
+
+        return response()->json(['school' => $school->fresh(['licenses.plan'])]);
+    }
+
+    public function deleteSchool(Request $request, School $school): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $name = $school->name;
+        $id = $school->id;
+        $school->delete();
+
+        AuditLog::record('saas_admin.school_deleted', $request->user()->id, null, School::class, $id, ['name' => $name]);
+
+        return response()->json(['message' => "School \"{$name}\" deleted successfully."]);
     }
 
     public function updateSchoolStatus(Request $request, School $school): JsonResponse
@@ -173,6 +227,23 @@ class SaasAdminController extends Controller
         return response()->json(['license' => $license->fresh('plan')]);
     }
 
+    // ==================== USERS CRUD ====================
+
+    public function showUser(Request $request, User $user): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $user->load([
+            'schools:id,name,code,city',
+            'children:id,name,email,grade_level',
+            'parents:id,name,email',
+            'studentSubscriptions.plan:id,name,price_inr',
+            'schoolSeatAllocations.school:id,name',
+        ])->loadCount(['chapterProgress', 'vocabularyEntries']);
+
+        return response()->json(['user' => $user]);
+    }
+
     public function createUser(Request $request): JsonResponse
     {
         $this->requirePlatformAdmin($request);
@@ -182,6 +253,7 @@ class SaasAdminController extends Controller
             'email' => ['required', 'email', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
             'role' => ['required', Rule::in(['platform_admin', 'school_admin', 'teacher', 'parent', 'student'])],
+            'phone' => ['nullable', 'string', 'max:24'],
             'grade_level' => ['nullable', 'string', 'max:32'],
             'preferred_language' => ['nullable', Rule::in(['en', 'ml', 'hi'])],
         ]);
@@ -191,6 +263,7 @@ class SaasAdminController extends Controller
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
+            'phone' => $validated['phone'] ?? null,
             'grade_level' => $validated['grade_level'] ?? null,
             'preferred_language' => $validated['preferred_language'] ?? 'ml',
             'is_active' => true,
@@ -206,21 +279,52 @@ class SaasAdminController extends Controller
         $this->requirePlatformAdmin($request);
 
         $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:120'],
+            'email' => ['nullable', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:24'],
             'role' => ['nullable', Rule::in(['platform_admin', 'school_admin', 'teacher', 'parent', 'student'])],
             'is_active' => ['nullable', 'boolean'],
             'grade_level' => ['nullable', 'string', 'max:32'],
+            'preferred_language' => ['nullable', Rule::in(['en', 'ml', 'hi'])],
+            'password' => ['nullable', 'string', 'min:8'],
         ]);
 
         if ($user->id === $request->user()->id && isset($validated['is_active']) && ! $validated['is_active']) {
             return response()->json(['message' => 'You cannot deactivate your own Super-Admin account.'], 422);
         }
 
-        $user->update(array_filter($validated, fn ($v) => $v !== null));
+        $payload = array_filter($validated, fn ($v) => $v !== null);
+        if (! empty($payload['password'])) {
+            $payload['password'] = Hash::make($payload['password']);
+        } else {
+            unset($payload['password']);
+        }
 
-        AuditLog::record('saas_admin.user_updated', $request->user()->id, null, User::class, $user->id, $validated);
+        $user->update($payload);
+
+        AuditLog::record('saas_admin.user_updated', $request->user()->id, null, User::class, $user->id, ['fields' => array_keys($payload)]);
 
         return response()->json(['user' => $user->fresh()]);
     }
+
+    public function deleteUser(Request $request, User $user): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        if ($user->id === $request->user()->id) {
+            return response()->json(['message' => 'You cannot delete your own active Super-Admin account.'], 422);
+        }
+
+        $email = $user->email;
+        $id = $user->id;
+        $user->delete();
+
+        AuditLog::record('saas_admin.user_deleted', $request->user()->id, null, User::class, $id, ['email' => $email]);
+
+        return response()->json(['message' => "User \"{$email}\" deleted successfully."]);
+    }
+
+    // ==================== PLANS CRUD ====================
 
     public function createPlan(Request $request): JsonResponse
     {
@@ -254,19 +358,47 @@ class SaasAdminController extends Controller
         $this->requirePlatformAdmin($request);
 
         $validated = $request->validate([
+            'code' => ['nullable', 'string', 'max:48', Rule::unique('plans', 'code')->ignore($plan->id)],
             'name' => ['nullable', 'string', 'max:120'],
+            'audience' => ['nullable', Rule::in(['individual', 'school'])],
+            'billing_cycle' => ['nullable', Rule::in(['monthly', 'annual'])],
             'price_inr' => ['nullable', 'integer', 'min:0'],
             'per_student_annual_inr' => ['nullable', 'integer', 'min:0'],
             'includes_erp' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
+            'features' => ['nullable', 'array'],
         ]);
 
         $plan->update(array_filter($validated, fn ($v) => $v !== null));
 
-        AuditLog::record('saas_admin.plan_updated', $request->user()->id, null, Plan::class, $plan->id, $validated);
+        AuditLog::record('saas_admin.plan_updated', $request->user()->id, null, Plan::class, $plan->id, ['code' => $plan->code]);
 
         return response()->json(['plan' => $plan->fresh()]);
     }
+
+    public function deletePlan(Request $request, Plan $plan): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $inUse = Subscription::where('plan_id', $plan->id)->exists()
+            || SchoolLicense::where('plan_id', $plan->id)->exists();
+
+        if ($inUse) {
+            return response()->json([
+                'message' => 'This plan has active/historical subscriptions or school licenses. Hide it (set inactive) instead of deleting.',
+            ], 409);
+        }
+
+        $name = $plan->name;
+        $id = $plan->id;
+        $plan->delete();
+
+        AuditLog::record('saas_admin.plan_deleted', $request->user()->id, null, Plan::class, $id, ['name' => $name]);
+
+        return response()->json(['message' => "Plan \"{$name}\" deleted successfully."]);
+    }
+
+    // ==================== BOARDS, PUBLISHERS, TEXTBOOKS & CHAPTERS CRUD ====================
 
     public function createBoard(Request $request): JsonResponse
     {
@@ -291,6 +423,40 @@ class SaasAdminController extends Controller
         return response()->json(['board' => $board], 201);
     }
 
+    public function updateBoard(Request $request, Board $board): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'code' => ['required', 'string', 'max:32', Rule::unique('boards', 'code')->ignore($board->id)],
+            'region' => ['nullable', 'string', 'max:64'],
+            'description' => ['nullable', 'string', 'max:400'],
+        ]);
+
+        $board->update([
+            ...$validated,
+            'code' => strtoupper($validated['code']),
+        ]);
+
+        AuditLog::record('saas_admin.board_updated', $request->user()->id, null, Board::class, $board->id);
+
+        return response()->json(['board' => $board->fresh()]);
+    }
+
+    public function deleteBoard(Request $request, Board $board): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $name = $board->name;
+        $id = $board->id;
+        $board->delete();
+
+        AuditLog::record('saas_admin.board_deleted', $request->user()->id, null, Board::class, $id, ['name' => $name]);
+
+        return response()->json(['message' => "Board \"{$name}\" deleted successfully."]);
+    }
+
     public function createPublisher(Request $request): JsonResponse
     {
         $this->requirePlatformAdmin($request);
@@ -310,6 +476,39 @@ class SaasAdminController extends Controller
         AuditLog::record('saas_admin.publisher_created', $request->user()->id, null, Publisher::class, $publisher->id);
 
         return response()->json(['publisher' => $publisher], 201);
+    }
+
+    public function updatePublisher(Request $request, Publisher $publisher): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'code' => ['required', 'string', 'max:32', Rule::unique('publishers', 'code')->ignore($publisher->id)],
+            'license_type' => ['required', Rule::in(['open_licensed', 'original', 'publisher_licensed', 'school_provided'])],
+        ]);
+
+        $publisher->update([
+            ...$validated,
+            'code' => strtoupper($validated['code']),
+        ]);
+
+        AuditLog::record('saas_admin.publisher_updated', $request->user()->id, null, Publisher::class, $publisher->id);
+
+        return response()->json(['publisher' => $publisher->fresh()]);
+    }
+
+    public function deletePublisher(Request $request, Publisher $publisher): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $name = $publisher->name;
+        $id = $publisher->id;
+        $publisher->delete();
+
+        AuditLog::record('saas_admin.publisher_deleted', $request->user()->id, null, Publisher::class, $id, ['name' => $name]);
+
+        return response()->json(['message' => "Publisher \"{$name}\" deleted successfully."]);
     }
 
     public function createTextbook(Request $request): JsonResponse
@@ -347,5 +546,73 @@ class SaasAdminController extends Controller
             'textbook' => $textbook->load(['board', 'publisher', 'versions']),
             'version' => $version,
         ], 201);
+    }
+
+    public function updateTextbook(Request $request, Textbook $textbook): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $validated = $request->validate([
+            'board_id' => ['required', 'exists:boards,id'],
+            'publisher_id' => ['required', 'exists:publishers,id'],
+            'title' => ['required', 'string', 'max:160'],
+            'grade_level' => ['required', 'string', 'max:32'],
+            'grade_band' => ['required', Rule::in(['early', 'primary', 'middle', 'senior'])],
+            'subject' => ['required', 'string', 'max:64'],
+            'language' => ['nullable', 'string', 'max:32'],
+            'is_free_sample' => ['nullable', 'boolean'],
+        ]);
+
+        $textbook->update($validated);
+
+        AuditLog::record('saas_admin.textbook_updated', $request->user()->id, null, Textbook::class, $textbook->id);
+
+        return response()->json(['textbook' => $textbook->fresh(['board', 'publisher', 'versions'])]);
+    }
+
+    public function deleteTextbook(Request $request, Textbook $textbook): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $title = $textbook->title;
+        $id = $textbook->id;
+        $textbook->delete();
+
+        AuditLog::record('saas_admin.textbook_deleted', $request->user()->id, null, Textbook::class, $id, ['title' => $title]);
+
+        return response()->json(['message' => "Textbook \"{$title}\" deleted successfully."]);
+    }
+
+    public function updateChapter(Request $request, Chapter $chapter): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:180'],
+            'summary' => ['nullable', 'string', 'max:1500'],
+            'chapter_number' => ['nullable', 'integer', 'min:1'],
+            'estimated_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],
+            'is_free_preview' => ['nullable', 'boolean'],
+            'review_status' => ['nullable', Rule::in(['draft', 'in_review', 'approved', 'published', 'rejected'])],
+        ]);
+
+        $chapter->update(array_filter($validated, fn ($v) => $v !== null));
+
+        AuditLog::record('saas_admin.chapter_updated', $request->user()->id, null, Chapter::class, $chapter->id);
+
+        return response()->json(['chapter' => $chapter->fresh()]);
+    }
+
+    public function deleteChapter(Request $request, Chapter $chapter): JsonResponse
+    {
+        $this->requirePlatformAdmin($request);
+
+        $title = $chapter->title;
+        $id = $chapter->id;
+        $chapter->delete();
+
+        AuditLog::record('saas_admin.chapter_deleted', $request->user()->id, null, Chapter::class, $id, ['title' => $title]);
+
+        return response()->json(['message' => "Chapter \"{$title}\" deleted successfully."]);
     }
 }

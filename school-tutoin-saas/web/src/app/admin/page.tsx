@@ -5,15 +5,13 @@ import {
   Activity,
   ArrowRight,
   BarChart3,
-  BookOpen,
   Building2,
   CheckCircle2,
   ClipboardCheck,
   Cpu,
   CreditCard,
   Edit3,
-  FileText,
-  Layers,
+  Eye,
   Library,
   Plus,
   Receipt,
@@ -22,6 +20,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserCheck,
   Users,
   Volume2,
@@ -32,6 +31,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch, ApiError, speakText } from '@/lib/api';
 import { ProgressRing } from '@/components/ProgressRing';
 import { SoundWave } from '@/components/SoundWave';
+import { AdminModal } from '@/components/AdminModal';
 import type { WordSpan } from '@/lib/types';
 
 type AdminSection =
@@ -43,6 +43,90 @@ type AdminSection =
   | 'catalog'
   | 'ai_studio'
   | 'audit';
+
+interface SchoolRow {
+  id: number;
+  name: string;
+  code: string;
+  board_default?: string;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  city: string;
+  state?: string;
+  academic_year?: string;
+  status: string;
+  is_verified: boolean;
+  memberships_count: number;
+  classrooms_count?: number;
+  licenses: Array<{
+    id: number;
+    seat_quota: number;
+    seats_used: number;
+    status: string;
+    ends_at: string;
+    contract_amount_inr: number;
+    plan?: { code: string; name: string };
+  }>;
+}
+
+interface UserRow {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  phone?: string | null;
+  grade_level: string | null;
+  preferred_language: string;
+  is_active: boolean;
+  created_at: string;
+  schools?: Array<{ id: number; name: string; code: string }>;
+}
+
+interface PlanRow {
+  id: number;
+  code: string;
+  name: string;
+  audience: 'individual' | 'school';
+  billing_cycle: 'monthly' | 'annual';
+  price_inr: number;
+  per_student_annual_inr: number | null;
+  includes_erp: boolean;
+  is_active: boolean;
+  features?: string[];
+}
+
+interface BoardRow {
+  id: number;
+  name: string;
+  code: string;
+  region: string;
+  description?: string | null;
+  textbooks_count: number;
+}
+
+interface PublisherRow {
+  id: number;
+  name: string;
+  code: string;
+  license_type: string;
+  textbooks_count: number;
+}
+
+interface TextbookRow {
+  id: number;
+  board_id: number;
+  publisher_id: number;
+  title: string;
+  grade_level: string;
+  grade_band: string;
+  subject: string;
+  language?: string;
+  is_free_sample?: boolean;
+  board?: { id?: number; name: string };
+  publisher?: { id?: number; name: string; license_type: string };
+  versions: Array<{ id: number; version_number: string; status: string }>;
+}
 
 interface SaasDashboard {
   metrics: {
@@ -63,47 +147,9 @@ interface SaasDashboard {
     chapters_pending_review: number;
     payments_collected_inr: number;
   };
-  schools: Array<{
-    id: number;
-    name: string;
-    code: string;
-    city: string;
-    state?: string;
-    status: string;
-    is_verified: boolean;
-    memberships_count: number;
-    licenses: Array<{
-      id: number;
-      seat_quota: number;
-      seats_used: number;
-      status: string;
-      ends_at: string;
-      contract_amount_inr: number;
-      plan?: { code: string; name: string };
-    }>;
-  }>;
-  users: Array<{
-    id: number;
-    name: string;
-    email: string;
-    role: string;
-    grade_level: string | null;
-    preferred_language: string;
-    is_active: boolean;
-    created_at: string;
-    schools?: Array<{ id: number; name: string; code: string }>;
-  }>;
-  plans: Array<{
-    id: number;
-    code: string;
-    name: string;
-    audience: 'individual' | 'school';
-    billing_cycle: 'monthly' | 'annual';
-    price_inr: number;
-    per_student_annual_inr: number | null;
-    includes_erp: boolean;
-    is_active: boolean;
-  }>;
+  schools: SchoolRow[];
+  users: UserRow[];
+  plans: PlanRow[];
   subscriptions: Array<{
     id: number;
     status: string;
@@ -124,23 +170,9 @@ interface SaasDashboard {
     user?: { name: string; email: string };
     school?: { name: string } | null;
   }>;
-  boards: Array<{ id: number; name: string; code: string; region: string; textbooks_count: number }>;
-  publishers: Array<{
-    id: number;
-    name: string;
-    code: string;
-    license_type: string;
-    textbooks_count: number;
-  }>;
-  textbooks: Array<{
-    id: number;
-    title: string;
-    grade_level: string;
-    subject: string;
-    board?: { name: string };
-    publisher?: { name: string; license_type: string };
-    versions: Array<{ id: number; version_number: string; status: string }>;
-  }>;
+  boards: BoardRow[];
+  publishers: PublisherRow[];
+  textbooks: TextbookRow[];
   audit_logs: Array<{
     id: number;
     action: string;
@@ -154,7 +186,11 @@ interface SaasDashboard {
 
 interface ReviewChapter {
   id: number;
+  chapter_number?: number;
   title: string;
+  summary?: string | null;
+  estimated_minutes?: number;
+  is_free_preview?: boolean;
   review_status: string;
   source_reference: string | null;
   textbook_version?: { textbook?: { title: string; grade_level: string } };
@@ -201,7 +237,31 @@ export default function SaasAdminPanelPage() {
   const [userRoleFilter, setUserRoleFilter] = useState('all');
   const [auditFilter, setAuditFilter] = useState('');
 
-  // Forms
+  // Unified Delete Confirmation Modal state
+  const [confirmDelete, setConfirmDelete] = useState<{
+    label: string;
+    description: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // View Detail Modals
+  const [viewSchoolDetail, setViewSchoolDetail] = useState<Record<string, unknown> | null>(null);
+  const [viewUserDetail, setViewUserDetail] = useState<Record<string, unknown> | null>(null);
+  const [viewPlan, setViewPlan] = useState<PlanRow | null>(null);
+  const [viewChapter, setViewChapter] = useState<ReviewChapter | null>(null);
+  const [viewTextbook, setViewTextbook] = useState<TextbookRow | null>(null);
+
+  // Edit Modals
+  const [editSchool, setEditSchool] = useState<SchoolRow | null>(null);
+  const [editUser, setEditUser] = useState<(UserRow & { password?: string }) | null>(null);
+  const [editPlan, setEditPlan] = useState<(PlanRow & { featuresText: string }) | null>(null);
+  const [editBoard, setEditBoard] = useState<BoardRow | null>(null);
+  const [editPublisher, setEditPublisher] = useState<PublisherRow | null>(null);
+  const [editTextbook, setEditTextbook] = useState<TextbookRow | null>(null);
+  const [editChapter, setEditChapter] = useState<ReviewChapter | null>(null);
+
+  // Add Forms
   const [newSchool, setNewSchool] = useState({
     name: '',
     city: 'Thrissur',
@@ -221,6 +281,7 @@ export default function SaasAdminPanelPage() {
     email: '',
     password: 'Password123!',
     role: 'teacher',
+    phone: '',
     grade_level: '',
   });
 
@@ -328,9 +389,8 @@ export default function SaasAdminPanelPage() {
               School Tutoin SaaS Administration Panel
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              Manage multi-tenant schools, seat quotas, platform users &amp; RBAC, pricing plans,
-              Razorpay billing ledgers, boards/publishers/textbooks, AI content generation, and
-              audit logs from one command center.
+              Full Add, View, Edit &amp; Delete administration for multi-tenant schools, users,
+              pricing plans, boards, publishers, textbooks, chapters, and AI content review.
             </p>
             <button
               type="button"
@@ -347,26 +407,65 @@ export default function SaasAdminPanelPage() {
     );
   }
 
-  // Action handlers
+  const executeDelete = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      await confirmDelete.onConfirm();
+      setConfirmDelete(null);
+      await loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Delete failed.', 'err');
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // ==================== SCHOOLS HANDLERS ====================
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await apiFetch('/admin/schools', { method: 'POST', body: JSON.stringify(newSchool) });
       setNewSchool({ name: '', city: 'Thrissur', plan_code: 'school_learning_plus', seat_quota: 200 });
-      notify('New school tenant onboarded & annual seat license provisioned.');
+      notify('New school tenant created & licensed.');
       await loadAll();
     } catch (err) {
       notify(err instanceof ApiError ? err.message : 'Failed to create school.', 'err');
     }
   };
 
-  const handleToggleSchoolStatus = async (schoolId: number, nextStatus: string) => {
-    await apiFetch(`/admin/saas/schools/${schoolId}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    notify(`School tenant status updated to ${nextStatus.toUpperCase()}.`);
-    await loadAll();
+  const handleOpenViewSchool = async (schoolId: number) => {
+    const res = await apiFetch<{ school: Record<string, unknown> }>(`/admin/saas/schools/${schoolId}`);
+    setViewSchoolDetail(res.school);
+  };
+
+  const handleSaveEditSchool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editSchool) return;
+    try {
+      await apiFetch(`/admin/saas/schools/${editSchool.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editSchool.name,
+          code: editSchool.code,
+          city: editSchool.city,
+          state: editSchool.state || 'Kerala',
+          board_default: editSchool.board_default || 'Kerala State Board',
+          email: editSchool.email || null,
+          phone: editSchool.phone || null,
+          address: editSchool.address || null,
+          academic_year: editSchool.academic_year || '2026-2027',
+          status: editSchool.status,
+          is_verified: editSchool.is_verified,
+        }),
+      });
+      setEditSchool(null);
+      notify('School profile updated successfully.');
+      await loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not update school.', 'err');
+    }
   };
 
   const handleSaveLicense = async (e: React.FormEvent) => {
@@ -381,31 +480,50 @@ export default function SaasAdminPanelPage() {
     await loadAll();
   };
 
+  // ==================== USERS HANDLERS ====================
+  const handleOpenViewUser = async (userId: number) => {
+    const res = await apiFetch<{ user: Record<string, unknown> }>(`/admin/saas/users/${userId}`);
+    setViewUserDetail(res.user);
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await apiFetch('/admin/saas/users', { method: 'POST', body: JSON.stringify(newUser) });
-      setNewUser({ name: '', email: '', password: 'Password123!', role: 'teacher', grade_level: '' });
-      notify('Platform user account created.');
+      setNewUser({ name: '', email: '', password: 'Password123!', role: 'teacher', phone: '', grade_level: '' });
+      notify('New user created.');
       await loadAll();
     } catch (err) {
       notify(err instanceof ApiError ? err.message : 'Could not create user.', 'err');
     }
   };
 
-  const handleUpdateUser = async (userId: number, patch: Record<string, unknown>) => {
+  const handleSaveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editUser) return;
     try {
-      await apiFetch(`/admin/saas/users/${userId}`, {
+      await apiFetch(`/admin/saas/users/${editUser.id}`, {
         method: 'PATCH',
-        body: JSON.stringify(patch),
+        body: JSON.stringify({
+          name: editUser.name,
+          email: editUser.email,
+          phone: editUser.phone || null,
+          role: editUser.role,
+          grade_level: editUser.grade_level || null,
+          preferred_language: editUser.preferred_language,
+          is_active: editUser.is_active,
+          password: editUser.password ? editUser.password : null,
+        }),
       });
-      notify('User permissions / status updated.');
+      setEditUser(null);
+      notify('User updated successfully.');
       await loadAll();
     } catch (err) {
       notify(err instanceof ApiError ? err.message : 'Could not update user.', 'err');
     }
   };
 
+  // ==================== PLANS HANDLERS ====================
   const handleCreatePlan = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -419,27 +537,66 @@ export default function SaasAdminPanelPage() {
         per_student_annual_inr: 0,
         includes_erp: false,
       });
-      notify('New SaaS pricing plan published.');
+      notify('New pricing plan created.');
       await loadAll();
     } catch (err) {
       notify(err instanceof ApiError ? err.message : 'Failed to create plan.', 'err');
     }
   };
 
-  const handleUpdatePlan = async (planId: number, patch: Record<string, unknown>) => {
-    await apiFetch(`/admin/saas/plans/${planId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    });
-    notify('Pricing plan updated.');
-    await loadAll();
+  const handleSaveEditPlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editPlan) return;
+    try {
+      const featuresArr = editPlan.featuresText
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      await apiFetch(`/admin/saas/plans/${editPlan.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          code: editPlan.code,
+          name: editPlan.name,
+          audience: editPlan.audience,
+          billing_cycle: editPlan.billing_cycle,
+          price_inr: editPlan.price_inr,
+          per_student_annual_inr: editPlan.per_student_annual_inr,
+          includes_erp: editPlan.includes_erp,
+          is_active: editPlan.is_active,
+          features: featuresArr,
+        }),
+      });
+      setEditPlan(null);
+      notify('Pricing plan updated.');
+      await loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Failed to update plan.', 'err');
+    }
   };
 
+  // ==================== CATALOG HANDLERS ====================
   const handleCreateBoard = async (e: React.FormEvent) => {
     e.preventDefault();
     await apiFetch('/admin/saas/boards', { method: 'POST', body: JSON.stringify(newBoard) });
     setNewBoard({ name: '', code: '', region: 'India' });
-    notify('New education board added to curriculum catalog.');
+    notify('Education board created.');
+    await loadAll();
+  };
+
+  const handleSaveEditBoard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editBoard) return;
+    await apiFetch(`/admin/saas/boards/${editBoard.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: editBoard.name,
+        code: editBoard.code,
+        region: editBoard.region,
+        description: editBoard.description || null,
+      }),
+    });
+    setEditBoard(null);
+    notify('Board updated.');
     await loadAll();
   };
 
@@ -447,7 +604,23 @@ export default function SaasAdminPanelPage() {
     e.preventDefault();
     await apiFetch('/admin/saas/publishers', { method: 'POST', body: JSON.stringify(newPublisher) });
     setNewPublisher({ name: '', code: '', license_type: 'open_licensed' });
-    notify('Publisher added with license governance status.');
+    notify('Publisher created.');
+    await loadAll();
+  };
+
+  const handleSaveEditPublisher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editPublisher) return;
+    await apiFetch(`/admin/saas/publishers/${editPublisher.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: editPublisher.name,
+        code: editPublisher.code,
+        license_type: editPublisher.license_type,
+      }),
+    });
+    setEditPublisher(null);
+    notify('Publisher updated.');
     await loadAll();
   };
 
@@ -462,10 +635,32 @@ export default function SaasAdminPanelPage() {
       }),
     });
     setNewTextbook((prev) => ({ ...prev, title: '' }));
-    notify('Textbook + v1.0.0 created and ready for AI Chapter Generation.');
+    notify('Textbook + v1.0.0 created.');
     await loadAll();
   };
 
+  const handleSaveEditTextbook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTextbook) return;
+    await apiFetch(`/admin/saas/textbooks/${editTextbook.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        board_id: editTextbook.board_id,
+        publisher_id: editTextbook.publisher_id,
+        title: editTextbook.title,
+        grade_level: editTextbook.grade_level,
+        grade_band: editTextbook.grade_band,
+        subject: editTextbook.subject,
+        language: editTextbook.language || 'English',
+        is_free_sample: Boolean(editTextbook.is_free_sample),
+      }),
+    });
+    setEditTextbook(null);
+    notify('Textbook updated.');
+    await loadAll();
+  };
+
+  // ==================== AI & CHAPTER HANDLERS ====================
   const handleRunAiJob = async (e: React.FormEvent) => {
     e.preventDefault();
     setGenerating(true);
@@ -477,7 +672,7 @@ export default function SaasAdminPanelPage() {
           textbook_version_id: Number(aiForm.textbook_version_id),
         }),
       });
-      notify(`AI Pipeline generated "${res.chapter.title}" — ready in Teacher Review Queue!`);
+      notify(`AI Pipeline generated "${res.chapter.title}" — ready in Review Queue!`);
       setAiTab('review');
       await loadAll();
     } finally {
@@ -498,7 +693,26 @@ export default function SaasAdminPanelPage() {
       }),
     });
     setEditingSpan(null);
-    notify(`Saved teacher correction for "${editingSpan.surface_word}".`);
+    notify(`Saved word correction for "${editingSpan.surface_word}".`);
+    await loadAll();
+  };
+
+  const handleSaveEditChapter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editChapter) return;
+    await apiFetch(`/admin/saas/chapters/${editChapter.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        title: editChapter.title,
+        summary: editChapter.summary || null,
+        chapter_number: editChapter.chapter_number || 1,
+        estimated_minutes: editChapter.estimated_minutes || 15,
+        is_free_preview: Boolean(editChapter.is_free_preview),
+        review_status: editChapter.review_status,
+      }),
+    });
+    setEditChapter(null);
+    notify('Chapter metadata updated.');
     await loadAll();
   };
 
@@ -507,7 +721,7 @@ export default function SaasAdminPanelPage() {
       method: 'POST',
       body: JSON.stringify({ decision: 'published', notes: 'Approved via SaaS Admin Panel.' }),
     });
-    notify('Chapter approved & published to authorized students and schools!');
+    notify('Chapter approved & published live!');
     await loadAll();
   };
 
@@ -522,11 +736,11 @@ export default function SaasAdminPanelPage() {
     { id: 'overview', label: 'Executive Overview', icon: BarChart3 },
     { id: 'schools', label: 'Tenant Schools', icon: Building2, badge: data?.metrics.schools_total },
     { id: 'users', label: 'Users & RBAC', icon: Users, badge: data?.metrics.users_total },
-    { id: 'plans', label: 'Plans & Pricing', icon: CreditCard },
-    { id: 'billing', label: 'Subscriptions & Payments', icon: Receipt },
-    { id: 'catalog', label: 'Boards & Textbooks', icon: Library },
-    { id: 'ai_studio', label: 'AI Studio & Review', icon: Wand2, badge: pendingReviewCount },
-    { id: 'audit', label: 'Security & Audit Logs', icon: Activity },
+    { id: 'plans', label: 'Plans & Pricing', icon: CreditCard, badge: data?.plans.length },
+    { id: 'billing', label: 'Billing & Payments', icon: Receipt },
+    { id: 'catalog', label: 'Boards & Textbooks', icon: Library, badge: data?.textbooks.length },
+    { id: 'ai_studio', label: 'AI Studio & Chapters', icon: Wand2, badge: pendingReviewCount },
+    { id: 'audit', label: 'Security & Audits', icon: Activity },
   ];
 
   const allVersions = (data?.textbooks ?? []).flatMap((tb) =>
@@ -561,7 +775,7 @@ export default function SaasAdminPanelPage() {
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
       <div className="grid gap-6 lg:grid-cols-12">
         {/* PERSISTENT LEFT SAAS ADMIN SIDEBAR */}
-        <aside className="lg:col-span-3 xl:col-span-2.5">
+        <aside className="lg:col-span-3">
           <div className="sticky top-20 overflow-hidden rounded-[1.75rem] border border-slate-800 bg-slate-950 text-white shadow-xl">
             <div className="relative h-28 overflow-hidden">
               <img
@@ -573,7 +787,7 @@ export default function SaasAdminPanelPage() {
               <div className="absolute bottom-3 left-4 right-4">
                 <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  Super-Admin Console
+                  Super-Admin CRUD Console
                 </div>
                 <div className="text-sm font-extrabold">School Tutoin SaaS</div>
               </div>
@@ -628,7 +842,7 @@ export default function SaasAdminPanelPage() {
           </div>
         </aside>
 
-        {/* MAIN SAAS ADMIN CONTENT AREA */}
+        {/* MAIN SAAS ADMIN WORKSPACE */}
         <div className="space-y-6 lg:col-span-9">
           {banner && (
             <div
@@ -701,17 +915,11 @@ export default function SaasAdminPanelPage() {
                     ))}
                   </div>
 
-                  {/* Revenue Mix + Seat & Content Rings */}
                   <div className="grid gap-6 lg:grid-cols-12">
                     <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7">
                       <h2 className="text-base font-extrabold text-slate-900">
                         Hybrid Revenue Mix (B2B Schools vs B2C Families)
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        Recognized monthly gross revenue across school annual contracts and direct
-                        parent plans.
-                      </p>
-
                       {(() => {
                         const total = Math.max(1, data.metrics.mrr_inr);
                         const schoolPct = Math.round((data.metrics.school_mrr_inr / total) * 100);
@@ -719,14 +927,8 @@ export default function SaasAdminPanelPage() {
                         return (
                           <div className="mt-5 space-y-4">
                             <div className="flex h-5 w-full overflow-hidden rounded-full bg-slate-100">
-                              <div
-                                className="bg-emerald-500 transition-all"
-                                style={{ width: `${schoolPct}%` }}
-                              />
-                              <div
-                                className="bg-indigo-600 transition-all"
-                                style={{ width: `${indPct}%` }}
-                              />
+                              <div className="bg-emerald-500" style={{ width: `${schoolPct}%` }} />
+                              <div className="bg-indigo-600" style={{ width: `${indPct}%` }} />
                             </div>
                             <div className="grid gap-3 sm:grid-cols-2">
                               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
@@ -761,7 +963,7 @@ export default function SaasAdminPanelPage() {
                               )
                             : 0
                         }
-                        size={106}
+                        size={104}
                         strokeWidth={9}
                         colorClass="stroke-emerald-500"
                         sublabel="Seat Usage"
@@ -777,63 +979,17 @@ export default function SaasAdminPanelPage() {
                               )
                             : 0
                         }
-                        size={106}
+                        size={104}
                         strokeWidth={9}
                         colorClass="stroke-indigo-600"
                         sublabel="Published"
                       />
                     </div>
                   </div>
-
-                  {/* Quick Jump Cards */}
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <button
-                      type="button"
-                      onClick={() => setSection('schools')}
-                      className="btn-tactile rounded-3xl border border-slate-200 bg-white p-5 text-left hover:border-emerald-300 hover:shadow-md"
-                    >
-                      <Building2 className="h-6 w-6 text-emerald-600" />
-                      <div className="mt-3 text-sm font-extrabold text-slate-900">
-                        Manage School Tenants
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        Approve pilots, adjust seat quotas, suspend or renew contracts.
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSection('users')}
-                      className="btn-tactile rounded-3xl border border-slate-200 bg-white p-5 text-left hover:border-indigo-300 hover:shadow-md"
-                    >
-                      <Users className="h-6 w-6 text-indigo-600" />
-                      <div className="mt-3 text-sm font-extrabold text-slate-900">
-                        Users &amp; RBAC Directory
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        Provision teachers, school admins, reviewers, and toggle account status.
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSection('ai_studio');
-                        setAiTab('review');
-                      }}
-                      className="btn-tactile rounded-3xl border border-slate-200 bg-white p-5 text-left hover:border-amber-300 hover:shadow-md"
-                    >
-                      <ClipboardCheck className="h-6 w-6 text-amber-600" />
-                      <div className="mt-3 text-sm font-extrabold text-slate-900">
-                        Teacher Review Queue ({pendingReviewCount})
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        Verify AI word spans, Malayalam translations, and publish chapters live.
-                      </div>
-                    </button>
-                  </div>
                 </div>
               )}
 
-              {/* 2. TENANT SCHOOLS & LICENSE MANAGEMENT */}
+              {/* 2. TENANT SCHOOLS (ADD / VIEW / EDIT / DELETE) */}
               {section === 'schools' && (
                 <div className="space-y-6 animate-pop-in">
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-5">
@@ -865,7 +1021,6 @@ export default function SaasAdminPanelPage() {
                     </div>
                   </div>
 
-                  {/* Inline License Editor Drawer */}
                   {editingLicenseSchoolId && (
                     <form
                       onSubmit={handleSaveLicense}
@@ -902,7 +1057,6 @@ export default function SaasAdminPanelPage() {
                           onChange={(e) =>
                             setLicenseForm({ ...licenseForm, seat_quota: Number(e.target.value) })
                           }
-                          placeholder="Seat Quota"
                           className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
                         />
                         <select
@@ -921,7 +1075,7 @@ export default function SaasAdminPanelPage() {
                           type="submit"
                           className="btn-tactile rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white"
                         >
-                          Save License Changes
+                          Save License
                         </button>
                       </div>
                     </form>
@@ -944,7 +1098,7 @@ export default function SaasAdminPanelPage() {
                               <div className="flex items-center gap-4">
                                 <ProgressRing
                                   value={pct}
-                                  size={70}
+                                  size={68}
                                   strokeWidth={7}
                                   colorClass="stroke-emerald-500"
                                   sublabel="Seats"
@@ -970,7 +1124,7 @@ export default function SaasAdminPanelPage() {
                                     {sc.name}
                                   </div>
                                   <div className="text-xs text-slate-500">
-                                    {sc.city} • {sc.memberships_count} linked members
+                                    {sc.city} • {sc.memberships_count} members
                                   </div>
                                 </div>
                               </div>
@@ -984,14 +1138,30 @@ export default function SaasAdminPanelPage() {
                                     ₹{lic.contract_amount_inr.toLocaleString('en-IN')}/yr
                                   </div>
                                   <div className="text-[11px] text-slate-500">
-                                    {lic.seats_used}/{lic.seat_quota} seats • ends{' '}
-                                    {lic.ends_at.slice(0, 10)}
+                                    {lic.seats_used}/{lic.seat_quota} seats
                                   </div>
                                 </div>
                               )}
                             </div>
 
-                            <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                            {/* VIEW / EDIT / LICENSE / DELETE ACTION BAR */}
+                            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenViewSchool(sc.id)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                View
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditSchool({ ...sc })}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                Edit
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1003,27 +1173,31 @@ export default function SaasAdminPanelPage() {
                                     extend_months: 12,
                                   });
                                 }}
-                                className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100"
                               >
-                                Upgrade License / Quota
+                                <CreditCard className="h-3.5 w-3.5" />
+                                License
                               </button>
-                              {sc.status !== 'active' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleSchoolStatus(sc.id, 'active')}
-                                  className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-700"
-                                >
-                                  Activate Tenant
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleSchoolStatus(sc.id, 'suspended')}
-                                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700 hover:bg-rose-100"
-                                >
-                                  Suspend Tenant
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    label: `Delete School "${sc.name}"?`,
+                                    description:
+                                      'This permanently deletes this school tenant, its classrooms, memberships, attendance, and licenses.',
+                                    onConfirm: async () => {
+                                      await apiFetch(`/admin/saas/schools/${sc.id}`, {
+                                        method: 'DELETE',
+                                      });
+                                      notify(`School "${sc.name}" deleted.`);
+                                    },
+                                  })
+                                }
+                                className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700 hover:bg-rose-100"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </button>
                             </div>
                           </div>
                         );
@@ -1034,8 +1208,9 @@ export default function SaasAdminPanelPage() {
                       onSubmit={handleCreateSchool}
                       className="h-fit rounded-3xl border-2 border-indigo-100 bg-white p-6 shadow-xs lg:col-span-5 space-y-3.5"
                     >
-                      <h3 className="text-base font-extrabold text-slate-900">
-                        Onboard New School Tenant
+                      <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                        <Plus className="h-4 w-4 text-emerald-600" />
+                        Add New School Tenant
                       </h3>
                       <input
                         type="text"
@@ -1091,203 +1266,259 @@ export default function SaasAdminPanelPage() {
                         type="submit"
                         className="btn-tactile w-full rounded-2xl bg-emerald-600 py-3 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
                       >
-                        Provision School &amp; License
+                        + Add School &amp; Provision License
                       </button>
                     </form>
                   </div>
                 </div>
               )}
 
-              {/* 3. USERS & RBAC DIRECTORY */}
+              {/* 3. USERS & RBAC (ADD / VIEW / EDIT / DELETE) */}
               {section === 'users' && (
-                <div className="space-y-6 animate-pop-in">
-                  <div className="grid gap-6 lg:grid-cols-12">
-                    <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-8 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="relative flex-1 min-w-[200px]">
-                          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                          <input
-                            type="text"
-                            placeholder="Search users by name or email..."
-                            value={userSearch}
-                            onChange={(e) => setUserSearch(e.target.value)}
-                            className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs"
-                          />
-                        </div>
-                        <select
-                          value={userRoleFilter}
-                          onChange={(e) => setUserRoleFilter(e.target.value)}
-                          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
-                        >
-                          <option value="all">All Roles</option>
-                          <option value="platform_admin">Platform Admin</option>
-                          <option value="school_admin">School Admin</option>
-                          <option value="teacher">Teacher</option>
-                          <option value="parent">Parent</option>
-                          <option value="student">Student</option>
-                        </select>
+                <div className="grid gap-6 lg:grid-cols-12 animate-pop-in">
+                  <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-8 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="relative flex-1 min-w-[200px]">
+                        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                        <input
+                          type="text"
+                          placeholder="Search users by name or email..."
+                          value={userSearch}
+                          onChange={(e) => setUserSearch(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs"
+                        />
                       </div>
-
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                          <thead className="border-b border-slate-200 text-slate-400">
-                            <tr>
-                              <th className="py-2">User</th>
-                              <th className="py-2">Role (RBAC)</th>
-                              <th className="py-2">Status</th>
-                              <th className="py-2 text-right">Action</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {filteredUsers.map((u) => (
-                              <tr key={u.id}>
-                                <td className="py-3">
-                                  <div className="font-extrabold text-slate-900">{u.name}</div>
-                                  <div className="text-slate-500">{u.email}</div>
-                                </td>
-                                <td className="py-3">
-                                  <select
-                                    value={u.role}
-                                    onChange={(e) =>
-                                      handleUpdateUser(u.id, { role: e.target.value })
-                                    }
-                                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold"
-                                  >
-                                    <option value="platform_admin">platform_admin</option>
-                                    <option value="school_admin">school_admin</option>
-                                    <option value="teacher">teacher</option>
-                                    <option value="parent">parent</option>
-                                    <option value="student">student</option>
-                                  </select>
-                                </td>
-                                <td className="py-3">
-                                  <span
-                                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                                      u.is_active
-                                        ? 'bg-emerald-100 text-emerald-800'
-                                        : 'bg-rose-100 text-rose-800'
-                                    }`}
-                                  >
-                                    {u.is_active ? 'ACTIVE' : 'SUSPENDED'}
-                                  </span>
-                                </td>
-                                <td className="py-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleUpdateUser(u.id, { is_active: !u.is_active })
-                                    }
-                                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                                  >
-                                    {u.is_active ? 'Suspend' : 'Reactivate'}
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    <form
-                      onSubmit={handleCreateUser}
-                      className="h-fit rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-4 space-y-3"
-                    >
-                      <div className="flex items-center gap-2">
-                        <UserCheck className="h-5 w-5 text-indigo-600" />
-                        <h3 className="text-base font-extrabold text-slate-900">
-                          Create Staff / User
-                        </h3>
-                      </div>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Full Name"
-                        value={newUser.name}
-                        onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                      />
-                      <input
-                        type="email"
-                        required
-                        placeholder="Email Address"
-                        value={newUser.email}
-                        onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                      />
                       <select
-                        value={newUser.role}
-                        onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+                        value={userRoleFilter}
+                        onChange={(e) => setUserRoleFilter(e.target.value)}
+                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
                       >
-                        <option value="teacher">Teacher / Content Reviewer</option>
+                        <option value="all">All Roles</option>
+                        <option value="platform_admin">Platform Admin</option>
                         <option value="school_admin">School Admin</option>
-                        <option value="platform_admin">Platform Super-Admin</option>
+                        <option value="teacher">Teacher</option>
                         <option value="parent">Parent</option>
                         <option value="student">Student</option>
                       </select>
-                      <input
-                        type="text"
-                        placeholder="Password (default Password123!)"
-                        value={newUser.password}
-                        onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono"
-                      />
-                      <button
-                        type="submit"
-                        className="btn-tactile w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-extrabold text-white hover:bg-indigo-700"
-                      >
-                        Create Account
-                      </button>
-                    </form>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-200 text-slate-400">
+                          <tr>
+                            <th className="py-2">User</th>
+                            <th className="py-2">Role</th>
+                            <th className="py-2">Status</th>
+                            <th className="py-2 text-right">View / Edit / Delete</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredUsers.map((u) => (
+                            <tr key={u.id}>
+                              <td className="py-3">
+                                <div className="font-extrabold text-slate-900">{u.name}</div>
+                                <div className="text-slate-500">{u.email}</div>
+                              </td>
+                              <td className="py-3">
+                                <span className="rounded-lg bg-indigo-50 px-2 py-1 font-mono text-[11px] font-bold text-indigo-700">
+                                  {u.role}
+                                </span>
+                              </td>
+                              <td className="py-3">
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                    u.is_active
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-rose-100 text-rose-800'
+                                  }`}
+                                >
+                                  {u.is_active ? 'ACTIVE' : 'SUSPENDED'}
+                                </span>
+                              </td>
+                              <td className="py-3">
+                                <div className="flex justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenViewUser(u.id)}
+                                    title="View user details"
+                                    className="rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-700 hover:bg-slate-100"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditUser({ ...u, password: '' })}
+                                    title="Edit user"
+                                    className="rounded-lg border border-indigo-200 bg-indigo-50 p-1.5 text-indigo-700 hover:bg-indigo-100"
+                                  >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={u.id === user?.id}
+                                    onClick={() =>
+                                      setConfirmDelete({
+                                        label: `Delete User "${u.name}"?`,
+                                        description: `Permanently removes ${u.email} and their associated records.`,
+                                        onConfirm: async () => {
+                                          await apiFetch(`/admin/saas/users/${u.id}`, {
+                                            method: 'DELETE',
+                                          });
+                                          notify(`User "${u.email}" deleted.`);
+                                        },
+                                      })
+                                    }
+                                    title="Delete user"
+                                    className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100 disabled:opacity-35"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
+
+                  <form
+                    onSubmit={handleCreateUser}
+                    className="h-fit rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-4 space-y-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <UserCheck className="h-5 w-5 text-indigo-600" />
+                      <h3 className="text-base font-extrabold text-slate-900">+ Add New User</h3>
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Full Name"
+                      value={newUser.name}
+                      onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="email"
+                      required
+                      placeholder="Email Address"
+                      value={newUser.email}
+                      onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Phone (optional)"
+                      value={newUser.phone}
+                      onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                    />
+                    <select
+                      value={newUser.role}
+                      onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+                    >
+                      <option value="teacher">Teacher / Content Reviewer</option>
+                      <option value="school_admin">School Admin</option>
+                      <option value="platform_admin">Platform Super-Admin</option>
+                      <option value="parent">Parent</option>
+                      <option value="student">Student</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Password (min 8 chars)"
+                      value={newUser.password}
+                      onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="btn-tactile w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-extrabold text-white hover:bg-indigo-700"
+                    >
+                      + Create Account
+                    </button>
+                  </form>
                 </div>
               )}
 
-              {/* 4. PLANS & PRICING MANAGER */}
+              {/* 4. PLANS & PRICING (ADD / VIEW / EDIT / DELETE) */}
               {section === 'plans' && (
                 <div className="grid gap-6 lg:grid-cols-12 animate-pop-in">
                   <div className="grid gap-4 sm:grid-cols-2 lg:col-span-8">
                     {data.plans.map((p) => (
                       <div
                         key={p.id}
-                        className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs"
+                        className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 shadow-xs"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-indigo-700">
-                            {p.audience} • {p.billing_cycle}
-                          </span>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-indigo-700">
+                              {p.audience} • {p.billing_cycle}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                p.is_active
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-200 text-slate-600'
+                              }`}
+                            >
+                              {p.is_active ? 'LIVE' : 'HIDDEN'}
+                            </span>
+                          </div>
+                          <div className="mt-2 text-lg font-extrabold text-slate-950">{p.name}</div>
+                          <div className="font-mono text-[11px] text-slate-400">{p.code}</div>
+                          <div className="mt-3 text-2xl font-extrabold text-slate-950">
+                            ₹{p.price_inr.toLocaleString('en-IN')}
+                            <span className="text-xs font-medium text-slate-500">
+                              {p.audience === 'school'
+                                ? ` (₹${p.per_student_annual_inr ?? 0}/student/yr)`
+                                : `/${p.billing_cycle}`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
                           <button
                             type="button"
-                            onClick={() => handleUpdatePlan(p.id, { is_active: !p.is_active })}
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                              p.is_active
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-200 text-slate-600'
-                            }`}
+                            onClick={() => setViewPlan(p)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
                           >
-                            {p.is_active ? 'LIVE' : 'HIDDEN'}
+                            <Eye className="h-3.5 w-3.5" />
+                            View
                           </button>
-                        </div>
-                        <div className="mt-2 text-lg font-extrabold text-slate-950">{p.name}</div>
-                        <div className="font-mono text-[11px] text-slate-400">{p.code}</div>
-
-                        <div className="mt-4 flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-500">₹</span>
-                          <input
-                            type="number"
-                            defaultValue={p.price_inr}
-                            onBlur={(e) => {
-                              const val = Number(e.target.value);
-                              if (val !== p.price_inr) handleUpdatePlan(p.id, { price_inr: val });
-                            }}
-                            className="w-28 rounded-xl border border-slate-300 px-3 py-1.5 text-sm font-extrabold"
-                          />
-                          <span className="text-xs text-slate-500">
-                            {p.audience === 'school'
-                              ? `(₹${p.per_student_annual_inr ?? 0}/student)`
-                              : `/${p.billing_cycle}`}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditPlan({
+                                ...p,
+                                featuresText: (p.features || []).join('\n'),
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDelete({
+                                label: `Delete Plan "${p.name}"?`,
+                                description:
+                                  'Unused plans are deleted permanently. Plans linked to active subscriptions/licenses are protected.',
+                                onConfirm: async () => {
+                                  await apiFetch(`/admin/saas/plans/${p.id}`, {
+                                    method: 'DELETE',
+                                  });
+                                  notify(`Plan "${p.name}" deleted.`);
+                                },
+                              })
+                            }
+                            className="ml-auto inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-extrabold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -1297,11 +1528,11 @@ export default function SaasAdminPanelPage() {
                     onSubmit={handleCreatePlan}
                     className="h-fit rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-4 space-y-3"
                   >
-                    <h3 className="text-base font-extrabold text-slate-900">Create New SaaS Plan</h3>
+                    <h3 className="text-base font-extrabold text-slate-900">+ Add New SaaS Plan</h3>
                     <input
                       type="text"
                       required
-                      placeholder="Plan Code (e.g. student_pro_quarterly)"
+                      placeholder="Plan Code (e.g. student_quarterly)"
                       value={newPlan.code}
                       onChange={(e) => setNewPlan({ ...newPlan, code: e.target.value })}
                       className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
@@ -1309,7 +1540,7 @@ export default function SaasAdminPanelPage() {
                     <input
                       type="text"
                       required
-                      placeholder="Display Name"
+                      placeholder="Plan Name"
                       value={newPlan.name}
                       onChange={(e) => setNewPlan({ ...newPlan, name: e.target.value })}
                       className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
@@ -1364,18 +1595,18 @@ export default function SaasAdminPanelPage() {
                       type="submit"
                       className="btn-tactile w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-extrabold text-white"
                     >
-                      Publish Plan
+                      + Publish Plan
                     </button>
                   </form>
                 </div>
               )}
 
-              {/* 5. BILLING, SUBSCRIPTIONS & PAYMENTS LEDGER */}
+              {/* 5. BILLING & PAYMENTS LEDGER */}
               {section === 'billing' && (
                 <div className="space-y-6 animate-pop-in">
                   <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
                     <h2 className="text-base font-extrabold text-slate-900">
-                      Active Individual Subscriptions ({data.subscriptions.length})
+                      Individual Subscriptions ({data.subscriptions.length})
                     </h2>
                     <div className="mt-4 overflow-x-auto">
                       <table className="w-full text-left text-xs">
@@ -1415,9 +1646,7 @@ export default function SaasAdminPanelPage() {
 
                   <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
                     <div className="flex items-center justify-between">
-                      <h2 className="text-base font-extrabold text-slate-900">
-                        Payment Transactions Ledger
-                      </h2>
+                      <h2 className="text-base font-extrabold text-slate-900">Payment Ledger</h2>
                       <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
                         Total Collected: ₹{data.metrics.payments_collected_inr.toLocaleString('en-IN')}
                       </span>
@@ -1447,13 +1676,7 @@ export default function SaasAdminPanelPage() {
                                 ₹{pay.amount_inr.toLocaleString('en-IN')}
                               </td>
                               <td className="py-3">
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                                    pay.status === 'paid'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-amber-100 text-amber-800'
-                                  }`}
-                                >
+                                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800">
                                   {pay.status}
                                 </span>
                               </td>
@@ -1466,109 +1689,178 @@ export default function SaasAdminPanelPage() {
                 </div>
               )}
 
-              {/* 6. CURRICULUM, BOARDS & PUBLISHERS MANAGER */}
+              {/* 6. BOARDS, PUBLISHERS & TEXTBOOKS (FULL ADD / VIEW / EDIT / DELETE) */}
               {section === 'catalog' && (
                 <div className="space-y-6 animate-pop-in">
                   <div className="grid gap-5 md:grid-cols-3">
-                    {/* Add Board */}
-                    <form
-                      onSubmit={handleCreateBoard}
-                      className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
-                    >
+                    {/* Boards */}
+                    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
                       <h3 className="text-sm font-extrabold text-slate-900">
                         Education Boards ({data.boards.length})
                       </h3>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="space-y-2">
                         {data.boards.map((b) => (
-                          <span
+                          <div
                             key={b.id}
-                            className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-800"
+                            className="flex items-center justify-between rounded-xl bg-indigo-50/70 px-3 py-2 text-xs"
                           >
-                            {b.name} ({b.textbooks_count})
-                          </span>
+                            <div>
+                              <div className="font-extrabold text-indigo-950">{b.name}</div>
+                              <div className="font-mono text-[10px] text-indigo-600">
+                                {b.code} • {b.textbooks_count} books
+                              </div>
+                            </div>
+                            <div className="flex gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditBoard({ ...b })}
+                                className="rounded-lg bg-white p-1.5 text-indigo-700 shadow-xs"
+                                title="Edit board"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    label: `Delete Board "${b.name}"?`,
+                                    description: 'Deleting a board removes textbooks linked to it.',
+                                    onConfirm: async () => {
+                                      await apiFetch(`/admin/saas/boards/${b.id}`, {
+                                        method: 'DELETE',
+                                      });
+                                      notify(`Board "${b.name}" deleted.`);
+                                    },
+                                  })
+                                }
+                                className="rounded-lg bg-white p-1.5 text-rose-600 shadow-xs"
+                                title="Delete board"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
                         ))}
                       </div>
-                      <input
-                        type="text"
-                        required
-                        placeholder="New Board Name (e.g. ICSE)"
-                        value={newBoard.name}
-                        onChange={(e) => setNewBoard({ ...newBoard, name: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                      />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Code (e.g. ICSE_CISCE)"
-                        value={newBoard.code}
-                        onChange={(e) => setNewBoard({ ...newBoard, code: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
-                      />
-                      <button
-                        type="submit"
-                        className="btn-tactile w-full rounded-xl bg-slate-900 py-2 text-xs font-extrabold text-white"
-                      >
-                        Add Board
-                      </button>
-                    </form>
-
-                    {/* Add Publisher */}
-                    <form
-                      onSubmit={handleCreatePublisher}
-                      className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
-                    >
-                      <h3 className="text-sm font-extrabold text-slate-900">
-                        Publishers &amp; Licenses ({data.publishers.length})
-                      </h3>
-                      <div className="flex flex-wrap gap-1.5">
-                        {data.publishers.map((p) => (
-                          <span
-                            key={p.id}
-                            className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
-                          >
-                            {p.name} • {p.license_type}
-                          </span>
-                        ))}
-                      </div>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Publisher Name"
-                        value={newPublisher.name}
-                        onChange={(e) => setNewPublisher({ ...newPublisher, name: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
+                      <form onSubmit={handleCreateBoard} className="space-y-2 border-t pt-3">
                         <input
                           type="text"
                           required
-                          placeholder="Code"
-                          value={newPublisher.code}
-                          onChange={(e) =>
-                            setNewPublisher({ ...newPublisher, code: e.target.value })
-                          }
-                          className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                          placeholder="Add Board (e.g. ICSE)"
+                          value={newBoard.name}
+                          onChange={(e) => setNewBoard({ ...newBoard, name: e.target.value })}
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                         />
-                        <select
-                          value={newPublisher.license_type}
-                          onChange={(e) =>
-                            setNewPublisher({ ...newPublisher, license_type: e.target.value })
-                          }
-                          className="rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold"
+                        <input
+                          type="text"
+                          required
+                          placeholder="Code (e.g. ICSE_CISCE)"
+                          value={newBoard.code}
+                          onChange={(e) => setNewBoard({ ...newBoard, code: e.target.value })}
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="btn-tactile w-full rounded-xl bg-slate-900 py-2 text-xs font-extrabold text-white"
                         >
-                          <option value="open_licensed">Open Licensed</option>
-                          <option value="publisher_licensed">Publisher Licensed</option>
-                          <option value="original">Original Content</option>
-                          <option value="school_provided">School Provided</option>
-                        </select>
+                          + Add Board
+                        </button>
+                      </form>
+                    </div>
+
+                    {/* Publishers */}
+                    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        Publishers ({data.publishers.length})
+                      </h3>
+                      <div className="space-y-2">
+                        {data.publishers.map((p) => (
+                          <div
+                            key={p.id}
+                            className="flex items-center justify-between rounded-xl bg-emerald-50/70 px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <div className="font-extrabold text-emerald-950">{p.name}</div>
+                              <div className="text-[10px] text-emerald-700">
+                                {p.license_type} • {p.textbooks_count} books
+                              </div>
+                            </div>
+                            <div className="flex gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditPublisher({ ...p })}
+                                className="rounded-lg bg-white p-1.5 text-emerald-700 shadow-xs"
+                                title="Edit publisher"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    label: `Delete Publisher "${p.name}"?`,
+                                    description:
+                                      'Deleting a publisher removes textbooks associated with it.',
+                                    onConfirm: async () => {
+                                      await apiFetch(`/admin/saas/publishers/${p.id}`, {
+                                        method: 'DELETE',
+                                      });
+                                      notify(`Publisher "${p.name}" deleted.`);
+                                    },
+                                  })
+                                }
+                                className="rounded-lg bg-white p-1.5 text-rose-600 shadow-xs"
+                                title="Delete publisher"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <button
-                        type="submit"
-                        className="btn-tactile w-full rounded-xl bg-slate-900 py-2 text-xs font-extrabold text-white"
-                      >
-                        Add Publisher
-                      </button>
-                    </form>
+                      <form onSubmit={handleCreatePublisher} className="space-y-2 border-t pt-3">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Add Publisher"
+                          value={newPublisher.name}
+                          onChange={(e) =>
+                            setNewPublisher({ ...newPublisher, name: e.target.value })
+                          }
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            required
+                            placeholder="Code"
+                            value={newPublisher.code}
+                            onChange={(e) =>
+                              setNewPublisher({ ...newPublisher, code: e.target.value })
+                            }
+                            className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                          />
+                          <select
+                            value={newPublisher.license_type}
+                            onChange={(e) =>
+                              setNewPublisher({ ...newPublisher, license_type: e.target.value })
+                            }
+                            className="rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold"
+                          >
+                            <option value="open_licensed">Open Licensed</option>
+                            <option value="publisher_licensed">Publisher Licensed</option>
+                            <option value="original">Original</option>
+                            <option value="school_provided">School Provided</option>
+                          </select>
+                        </div>
+                        <button
+                          type="submit"
+                          className="btn-tactile w-full rounded-xl bg-slate-900 py-2 text-xs font-extrabold text-white"
+                        >
+                          + Add Publisher
+                        </button>
+                      </form>
+                    </div>
 
                     {/* Add Textbook */}
                     <form
@@ -1576,7 +1868,7 @@ export default function SaasAdminPanelPage() {
                       className="rounded-3xl border border-indigo-200 bg-indigo-50/40 p-5 shadow-xs space-y-2.5"
                     >
                       <h3 className="text-sm font-extrabold text-indigo-950">
-                        Create New Textbook
+                        + Add New Textbook
                       </h3>
                       <input
                         type="text"
@@ -1638,15 +1930,14 @@ export default function SaasAdminPanelPage() {
                       </div>
                       <button
                         type="submit"
-                        className="btn-tactile w-full rounded-xl bg-indigo-600 py-2 text-xs font-extrabold text-white"
+                        className="btn-tactile w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-extrabold text-white"
                       >
-                        <Plus className="mr-1 inline h-3.5 w-3.5" />
-                        Create Textbook (v1.0.0)
+                        + Create Textbook (v1.0.0)
                       </button>
                     </form>
                   </div>
 
-                  {/* Textbooks Directory */}
+                  {/* Textbooks CRUD Grid */}
                   <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
                     <h3 className="text-base font-extrabold text-slate-900">
                       Curriculum Textbook Catalog ({data.textbooks.length})
@@ -1655,17 +1946,57 @@ export default function SaasAdminPanelPage() {
                       {data.textbooks.map((tb) => (
                         <div
                           key={tb.id}
-                          className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
                         >
-                          <div className="text-[11px] font-extrabold text-indigo-600">
-                            {tb.board?.name} • {tb.grade_level} • {tb.subject}
+                          <div>
+                            <div className="text-[11px] font-extrabold text-indigo-600">
+                              {tb.board?.name} • {tb.grade_level} • {tb.subject}
+                            </div>
+                            <div className="mt-1 text-sm font-extrabold text-slate-950">
+                              {tb.title}
+                            </div>
+                            <div className="mt-1 text-[11px] text-slate-500">
+                              Publisher: {tb.publisher?.name} ({tb.publisher?.license_type}) •{' '}
+                              {tb.versions.length} version(s)
+                            </div>
                           </div>
-                          <div className="mt-1 text-sm font-extrabold text-slate-950">
-                            {tb.title}
-                          </div>
-                          <div className="mt-1 text-[11px] text-slate-500">
-                            Publisher: {tb.publisher?.name} ({tb.publisher?.license_type}) •{' '}
-                            {tb.versions.length} version(s)
+                          <div className="mt-3 flex items-center gap-2 border-t border-slate-200/70 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => setViewTextbook(tb)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-extrabold text-slate-700 shadow-xs"
+                            >
+                              <Eye className="h-3 w-3" />
+                              View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditTextbook({ ...tb })}
+                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-700"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDelete({
+                                  label: `Delete Textbook "${tb.title}"?`,
+                                  description:
+                                    'This deletes all versions, chapters, paragraphs, and questions under this textbook.',
+                                  onConfirm: async () => {
+                                    await apiFetch(`/admin/saas/textbooks/${tb.id}`, {
+                                      method: 'DELETE',
+                                    });
+                                    notify(`Textbook "${tb.title}" deleted.`);
+                                  },
+                                })
+                              }
+                              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-extrabold text-rose-700"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Delete
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -1674,7 +2005,7 @@ export default function SaasAdminPanelPage() {
                 </div>
               )}
 
-              {/* 7. AI CONTENT STUDIO & TEACHER REVIEW WORKBENCH */}
+              {/* 7. AI CONTENT STUDIO & CHAPTERS (ADD / VIEW / EDIT / PUBLISH / DELETE) */}
               {section === 'ai_studio' && (
                 <div className="space-y-5 animate-pop-in">
                   <div className="flex gap-2">
@@ -1698,7 +2029,7 @@ export default function SaasAdminPanelPage() {
                           : 'border border-slate-200 bg-white text-slate-700'
                       }`}
                     >
-                      ✅ 2. Teacher Review Queue ({pendingReviewCount} pending)
+                      ✅ 2. Chapters &amp; Teacher Review ({pendingReviewCount} pending)
                     </button>
                   </div>
 
@@ -1784,7 +2115,7 @@ export default function SaasAdminPanelPage() {
                         >
                           <div className="flex justify-between">
                             <span className="text-sm font-extrabold text-indigo-950">
-                              Refining &ldquo;{editingSpan.surface_word}&rdquo;
+                              Refining Word &ldquo;{editingSpan.surface_word}&rdquo;
                             </span>
                             <button
                               type="button"
@@ -1833,7 +2164,7 @@ export default function SaasAdminPanelPage() {
                             type="submit"
                             className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white"
                           >
-                            Save Correction
+                            Save Word Correction
                           </button>
                         </form>
                       )}
@@ -1858,20 +2189,54 @@ export default function SaasAdminPanelPage() {
                                 {ch.title}
                               </h3>
                             </div>
-                            {ch.review_status !== 'published' ? (
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => handlePublishChapter(ch.id)}
-                                className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white"
+                                onClick={() => setViewChapter(ch)}
+                                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700"
                               >
-                                <Rocket className="h-3.5 w-3.5" />
-                                Approve &amp; Publish
+                                <Eye className="h-3.5 w-3.5" />
+                                View
                               </button>
-                            ) : (
-                              <span className="text-xs font-extrabold text-emerald-700">
-                                ✓ Live for Students
-                              </span>
-                            )}
+                              <button
+                                type="button"
+                                onClick={() => setEditChapter({ ...ch })}
+                                className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-700"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                Edit
+                              </button>
+                              {ch.review_status !== 'published' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePublishChapter(ch.id)}
+                                  className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white"
+                                >
+                                  <Rocket className="h-3.5 w-3.5" />
+                                  Publish
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    label: `Delete Chapter "${ch.title}"?`,
+                                    description:
+                                      'Permanently deletes this chapter, its paragraphs, word spans, and quiz questions.',
+                                    onConfirm: async () => {
+                                      await apiFetch(`/admin/saas/chapters/${ch.id}`, {
+                                        method: 'DELETE',
+                                      });
+                                      notify(`Chapter "${ch.title}" deleted.`);
+                                    },
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </button>
+                            </div>
                           </div>
 
                           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1945,13 +2310,12 @@ export default function SaasAdminPanelPage() {
                         Security &amp; Governance Audit Trail
                       </h2>
                       <p className="text-xs text-slate-500">
-                        Immutable record of school onboarding, license updates, role changes,
-                        billing events, and content approvals.
+                        Every Add, Edit, Delete, role update, and content approval is recorded here.
                       </p>
                     </div>
                     <input
                       type="text"
-                      placeholder="Filter action (e.g. school, user, billing)..."
+                      placeholder="Filter action (e.g. school, user, deleted)..."
                       value={auditFilter}
                       onChange={(e) => setAuditFilter(e.target.value)}
                       className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
@@ -1971,9 +2335,6 @@ export default function SaasAdminPanelPage() {
                           <span className="ml-2.5 font-semibold text-slate-800">
                             {log.actor?.name || 'System'}
                           </span>
-                          {log.actor?.role && (
-                            <span className="ml-1.5 text-slate-400">({log.actor.role})</span>
-                          )}
                         </div>
                         <div className="font-mono text-[11px] text-slate-400">
                           {new Date(log.created_at).toLocaleString()}
@@ -1987,6 +2348,671 @@ export default function SaasAdminPanelPage() {
           )}
         </div>
       </div>
+
+      {/* ==================== MODALS: VIEW / EDIT / DELETE ==================== */}
+
+      {/* DELETE CONFIRMATION MODAL */}
+      <AdminModal
+        open={!!confirmDelete}
+        title={confirmDelete?.label || 'Confirm Delete'}
+        subtitle="This action is logged in the SaaS Security Audit Trail."
+        onClose={() => setConfirmDelete(null)}
+        maxWidthClass="max-w-md"
+      >
+        <p className="text-sm text-slate-600">{confirmDelete?.description}</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(null)}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={executeDelete}
+            className="btn-tactile rounded-xl bg-rose-600 px-5 py-2 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+          >
+            {deleting ? 'Deleting...' : 'Confirm Delete'}
+          </button>
+        </div>
+      </AdminModal>
+
+      {/* VIEW SCHOOL MODAL */}
+      <AdminModal
+        open={!!viewSchoolDetail}
+        title={String(viewSchoolDetail?.name ?? 'School Details')}
+        subtitle={`Code: ${String(viewSchoolDetail?.code ?? '')} • Status: ${String(viewSchoolDetail?.status ?? '').toUpperCase()}`}
+        onClose={() => setViewSchoolDetail(null)}
+      >
+        {viewSchoolDetail && (
+          <div className="space-y-4 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl bg-slate-50 p-3.5">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Location &amp; Board</div>
+                <div className="mt-1 font-bold text-slate-900">
+                  {String(viewSchoolDetail.city ?? '—')}, {String(viewSchoolDetail.state ?? '—')}
+                </div>
+                <div className="text-slate-600">Board: {String(viewSchoolDetail.board_default ?? '—')}</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3.5">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Contact &amp; Year</div>
+                <div className="mt-1 font-bold text-slate-900">
+                  {String(viewSchoolDetail.email ?? 'No email')} • {String(viewSchoolDetail.phone ?? 'No phone')}
+                </div>
+                <div className="text-slate-600">Academic Year: {String(viewSchoolDetail.academic_year ?? '—')}</div>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <div className="font-extrabold text-slate-900">Classrooms</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {((viewSchoolDetail.classrooms as Array<{ id: number; name: string; enrollments_count: number }>) || []).map((c) => (
+                  <span key={c.id} className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-800">
+                    {c.name} ({c.enrollments_count} students)
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* EDIT SCHOOL MODAL */}
+      <AdminModal
+        open={!!editSchool}
+        title="Edit School Tenant"
+        subtitle="Update school details, verification status, or academic configuration."
+        onClose={() => setEditSchool(null)}
+      >
+        {editSchool && (
+          <form onSubmit={handleSaveEditSchool} className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="font-bold text-slate-600">School Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editSchool.name}
+                  onChange={(e) => setEditSchool({ ...editSchool, name: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">School Code</label>
+                <input
+                  type="text"
+                  required
+                  value={editSchool.code}
+                  onChange={(e) => setEditSchool({ ...editSchool, code: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">City</label>
+                <input
+                  type="text"
+                  value={editSchool.city}
+                  onChange={(e) => setEditSchool({ ...editSchool, city: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Status</label>
+                <select
+                  value={editSchool.status}
+                  onChange={(e) => setEditSchool({ ...editSchool, status: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-bold"
+                >
+                  <option value="active">Active</option>
+                  <option value="pilot">Pilot</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Email</label>
+                <input
+                  type="email"
+                  value={editSchool.email || ''}
+                  onChange={(e) => setEditSchool({ ...editSchool, email: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Phone</label>
+                <input
+                  type="text"
+                  value={editSchool.phone || ''}
+                  onChange={(e) => setEditSchool({ ...editSchool, phone: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setEditSchool(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2 font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-600 px-5 py-2 font-extrabold text-white"
+              >
+                Save School Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* VIEW USER MODAL */}
+      <AdminModal
+        open={!!viewUserDetail}
+        title={String(viewUserDetail?.name ?? 'User Profile')}
+        subtitle={`${String(viewUserDetail?.email ?? '')} • Role: ${String(viewUserDetail?.role ?? '')}`}
+        onClose={() => setViewUserDetail(null)}
+      >
+        {viewUserDetail && (
+          <div className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl bg-slate-50 p-3.5">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Grade &amp; Lang</div>
+                <div className="mt-1 font-extrabold text-slate-900">
+                  {String(viewUserDetail.grade_level ?? 'N/A')} • {String(viewUserDetail.preferred_language ?? 'ml')}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3.5">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Chapters Started</div>
+                <div className="mt-1 text-lg font-extrabold text-indigo-700">
+                  {String(viewUserDetail.chapter_progress_count ?? 0)}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3.5">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Saved Words</div>
+                <div className="mt-1 text-lg font-extrabold text-emerald-700">
+                  {String(viewUserDetail.vocabulary_entries_count ?? 0)}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* EDIT USER MODAL */}
+      <AdminModal
+        open={!!editUser}
+        title="Edit Platform User"
+        subtitle="Update identity, RBAC role, account status, or reset password."
+        onClose={() => setEditUser(null)}
+      >
+        {editUser && (
+          <form onSubmit={handleSaveEditUser} className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="font-bold text-slate-600">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editUser.name}
+                  onChange={(e) => setEditUser({ ...editUser, name: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={editUser.email}
+                  onChange={(e) => setEditUser({ ...editUser, email: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Role</label>
+                <select
+                  value={editUser.role}
+                  onChange={(e) => setEditUser({ ...editUser, role: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-bold"
+                >
+                  <option value="platform_admin">platform_admin</option>
+                  <option value="school_admin">school_admin</option>
+                  <option value="teacher">teacher</option>
+                  <option value="parent">parent</option>
+                  <option value="student">student</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Grade Level</label>
+                <input
+                  type="text"
+                  value={editUser.grade_level || ''}
+                  onChange={(e) => setEditUser({ ...editUser, grade_level: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">New Password (leave blank to keep)</label>
+                <input
+                  type="password"
+                  value={editUser.password || ''}
+                  onChange={(e) => setEditUser({ ...editUser, password: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div className="flex items-center pt-5">
+                <label className="flex items-center gap-2 font-bold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={editUser.is_active}
+                    onChange={(e) => setEditUser({ ...editUser, is_active: e.target.checked })}
+                  />
+                  Account Active
+                </label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setEditUser(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2 font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-600 px-5 py-2 font-extrabold text-white"
+              >
+                Save User Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* VIEW PLAN MODAL */}
+      <AdminModal
+        open={!!viewPlan}
+        title={viewPlan?.name || 'Plan Details'}
+        subtitle={`${viewPlan?.audience?.toUpperCase()} • ${viewPlan?.billing_cycle?.toUpperCase()} • Code: ${viewPlan?.code}`}
+        onClose={() => setViewPlan(null)}
+      >
+        {viewPlan && (
+          <div className="space-y-4 text-xs">
+            <div className="text-3xl font-extrabold text-slate-950">
+              ₹{viewPlan.price_inr.toLocaleString('en-IN')}{' '}
+              <span className="text-xs font-medium text-slate-500">
+                ({viewPlan.includes_erp ? 'Includes School ERP' : 'Learning Access'})
+              </span>
+            </div>
+            <ul className="space-y-2">
+              {(viewPlan.features || []).map((f, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 font-semibold">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  {f}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* EDIT PLAN MODAL */}
+      <AdminModal
+        open={!!editPlan}
+        title="Edit SaaS Pricing Plan"
+        onClose={() => setEditPlan(null)}
+      >
+        {editPlan && (
+          <form onSubmit={handleSaveEditPlan} className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="font-bold text-slate-600">Plan Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editPlan.name}
+                  onChange={(e) => setEditPlan({ ...editPlan, name: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Price (INR)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editPlan.price_inr}
+                  onChange={(e) => setEditPlan({ ...editPlan, price_inr: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Per-Student Annual INR (School plans)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editPlan.per_student_annual_inr ?? 0}
+                  onChange={(e) =>
+                    setEditPlan({ ...editPlan, per_student_annual_inr: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div className="flex items-center gap-4 pt-5">
+                <label className="flex items-center gap-1.5 font-bold">
+                  <input
+                    type="checkbox"
+                    checked={editPlan.is_active}
+                    onChange={(e) => setEditPlan({ ...editPlan, is_active: e.target.checked })}
+                  />
+                  Active
+                </label>
+                <label className="flex items-center gap-1.5 font-bold">
+                  <input
+                    type="checkbox"
+                    checked={editPlan.includes_erp}
+                    onChange={(e) => setEditPlan({ ...editPlan, includes_erp: e.target.checked })}
+                  />
+                  Includes ERP
+                </label>
+              </div>
+            </div>
+            <div>
+              <label className="font-bold text-slate-600">Features (one per line)</label>
+              <textarea
+                rows={4}
+                value={editPlan.featuresText}
+                onChange={(e) => setEditPlan({ ...editPlan, featuresText: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditPlan(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2 font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-600 px-5 py-2 font-extrabold text-white"
+              >
+                Save Plan
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* EDIT BOARD MODAL */}
+      <AdminModal open={!!editBoard} title="Edit Education Board" onClose={() => setEditBoard(null)} maxWidthClass="max-w-md">
+        {editBoard && (
+          <form onSubmit={handleSaveEditBoard} className="space-y-3 text-xs">
+            <input
+              type="text"
+              required
+              value={editBoard.name}
+              onChange={(e) => setEditBoard({ ...editBoard, name: e.target.value })}
+              placeholder="Board Name"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+            />
+            <input
+              type="text"
+              required
+              value={editBoard.code}
+              onChange={(e) => setEditBoard({ ...editBoard, code: e.target.value })}
+              placeholder="Board Code"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
+            />
+            <input
+              type="text"
+              value={editBoard.region}
+              onChange={(e) => setEditBoard({ ...editBoard, region: e.target.value })}
+              placeholder="Region"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditBoard(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Cancel
+              </button>
+              <button type="submit" className="rounded-xl bg-indigo-600 px-5 py-2 font-extrabold text-white">
+                Save Board
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* EDIT PUBLISHER MODAL */}
+      <AdminModal open={!!editPublisher} title="Edit Publisher" onClose={() => setEditPublisher(null)} maxWidthClass="max-w-md">
+        {editPublisher && (
+          <form onSubmit={handleSaveEditPublisher} className="space-y-3 text-xs">
+            <input
+              type="text"
+              required
+              value={editPublisher.name}
+              onChange={(e) => setEditPublisher({ ...editPublisher, name: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+            />
+            <input
+              type="text"
+              required
+              value={editPublisher.code}
+              onChange={(e) => setEditPublisher({ ...editPublisher, code: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
+            />
+            <select
+              value={editPublisher.license_type}
+              onChange={(e) => setEditPublisher({ ...editPublisher, license_type: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold"
+            >
+              <option value="open_licensed">open_licensed</option>
+              <option value="publisher_licensed">publisher_licensed</option>
+              <option value="original">original</option>
+              <option value="school_provided">school_provided</option>
+            </select>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditPublisher(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Cancel
+              </button>
+              <button type="submit" className="rounded-xl bg-indigo-600 px-5 py-2 font-extrabold text-white">
+                Save Publisher
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* VIEW TEXTBOOK MODAL */}
+      <AdminModal open={!!viewTextbook} title={viewTextbook?.title || 'Textbook Details'} onClose={() => setViewTextbook(null)}>
+        {viewTextbook && (
+          <div className="space-y-3 text-xs">
+            <div className="rounded-2xl bg-slate-50 p-4">
+              <div className="font-extrabold text-indigo-700">
+                {viewTextbook.board?.name} • {viewTextbook.grade_level} ({viewTextbook.grade_band}) • {viewTextbook.subject}
+              </div>
+              <div className="mt-1 text-slate-600">
+                Publisher: {viewTextbook.publisher?.name} ({viewTextbook.publisher?.license_type})
+              </div>
+            </div>
+            <div>
+              <div className="font-extrabold text-slate-800">Versions ({viewTextbook.versions.length})</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {viewTextbook.versions.map((v) => (
+                  <span key={v.id} className="rounded-lg bg-indigo-50 px-3 py-1 font-mono font-bold text-indigo-800">
+                    v{v.version_number} ({v.status})
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* EDIT TEXTBOOK MODAL */}
+      <AdminModal open={!!editTextbook} title="Edit Textbook" onClose={() => setEditTextbook(null)}>
+        {editTextbook && data && (
+          <form onSubmit={handleSaveEditTextbook} className="space-y-3 text-xs">
+            <input
+              type="text"
+              required
+              value={editTextbook.title}
+              onChange={(e) => setEditTextbook({ ...editTextbook, title: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <select
+                value={editTextbook.board_id}
+                onChange={(e) => setEditTextbook({ ...editTextbook, board_id: Number(e.target.value) })}
+                className="rounded-xl border border-slate-300 px-3 py-2 font-bold"
+              >
+                {data.boards.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={editTextbook.publisher_id}
+                onChange={(e) =>
+                  setEditTextbook({ ...editTextbook, publisher_id: Number(e.target.value) })
+                }
+                className="rounded-xl border border-slate-300 px-3 py-2 font-bold"
+              >
+                {data.publishers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                value={editTextbook.grade_level}
+                onChange={(e) => setEditTextbook({ ...editTextbook, grade_level: e.target.value })}
+                placeholder="Class"
+                className="rounded-xl border border-slate-300 px-3 py-2"
+              />
+              <input
+                type="text"
+                required
+                value={editTextbook.subject}
+                onChange={(e) => setEditTextbook({ ...editTextbook, subject: e.target.value })}
+                placeholder="Subject"
+                className="rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditTextbook(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Cancel
+              </button>
+              <button type="submit" className="rounded-xl bg-indigo-600 px-5 py-2 font-extrabold text-white">
+                Save Textbook
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* VIEW CHAPTER MODAL */}
+      <AdminModal
+        open={!!viewChapter}
+        title={viewChapter?.title || 'Chapter Preview'}
+        subtitle={`Status: ${viewChapter?.review_status?.toUpperCase()} • ${viewChapter?.paragraphs.length ?? 0} Paragraphs • ${viewChapter?.questions.length ?? 0} Questions`}
+        onClose={() => setViewChapter(null)}
+      >
+        {viewChapter && (
+          <div className="space-y-4 text-xs">
+            {viewChapter.summary && <p className="rounded-2xl bg-slate-50 p-4 text-slate-700">{viewChapter.summary}</p>}
+            <div className="space-y-2">
+              {viewChapter.paragraphs.map((p, idx) => (
+                <div key={p.id} className="rounded-2xl border border-slate-200 p-4">
+                  <div className="font-extrabold text-indigo-700">Paragraph {idx + 1}</div>
+                  <p className="mt-1 leading-relaxed text-slate-800">{p.body_text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* EDIT CHAPTER MODAL */}
+      <AdminModal open={!!editChapter} title="Edit Chapter Metadata" onClose={() => setEditChapter(null)}>
+        {editChapter && (
+          <form onSubmit={handleSaveEditChapter} className="space-y-3 text-xs">
+            <div>
+              <label className="font-bold text-slate-600">Chapter Title</label>
+              <input
+                type="text"
+                required
+                value={editChapter.title}
+                onChange={(e) => setEditChapter({ ...editChapter, title: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="font-bold text-slate-600">Summary</label>
+              <textarea
+                rows={3}
+                value={editChapter.summary || ''}
+                onChange={(e) => setEditChapter({ ...editChapter, summary: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 p-3"
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="font-bold text-slate-600">Review Status</label>
+                <select
+                  value={editChapter.review_status}
+                  onChange={(e) => setEditChapter({ ...editChapter, review_status: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-bold"
+                >
+                  <option value="draft">draft</option>
+                  <option value="in_review">in_review</option>
+                  <option value="approved">approved</option>
+                  <option value="published">published</option>
+                  <option value="rejected">rejected</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-bold text-slate-600">Est. Minutes</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={editChapter.estimated_minutes || 15}
+                  onChange={(e) =>
+                    setEditChapter({ ...editChapter, estimated_minutes: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div className="flex items-center pt-5">
+                <label className="flex items-center gap-2 font-bold">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editChapter.is_free_preview)}
+                    onChange={(e) =>
+                      setEditChapter({ ...editChapter, is_free_preview: e.target.checked })
+                    }
+                  />
+                  Free Preview
+                </label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditChapter(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Cancel
+              </button>
+              <button type="submit" className="rounded-xl bg-indigo-600 px-5 py-2 font-extrabold text-white">
+                Save Chapter
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
     </div>
   );
 }

@@ -74,17 +74,38 @@ Route::prefix('v1')->group(function () {
             Route::patch('/word-spans/{wordSpan}', [AdminContentController::class, 'updateWordSpan']);
             Route::post('/chapters/{chapter}/review', [AdminContentController::class, 'reviewChapter']);
 
-            // Super-Admin SaaS Control Plane
+            // Super-Admin SaaS Control Plane (Full Add / View / Edit / Delete CRUD)
             Route::get('/saas/dashboard', [SaasAdminController::class, 'dashboard']);
+
+            Route::get('/saas/schools/{school}', [SaasAdminController::class, 'showSchool']);
+            Route::patch('/saas/schools/{school}', [SaasAdminController::class, 'updateSchool']);
+            Route::delete('/saas/schools/{school}', [SaasAdminController::class, 'deleteSchool']);
             Route::patch('/saas/schools/{school}/status', [SaasAdminController::class, 'updateSchoolStatus']);
             Route::patch('/saas/schools/{school}/license', [SaasAdminController::class, 'updateSchoolLicense']);
+
+            Route::get('/saas/users/{user}', [SaasAdminController::class, 'showUser']);
             Route::post('/saas/users', [SaasAdminController::class, 'createUser']);
             Route::patch('/saas/users/{user}', [SaasAdminController::class, 'updateUser']);
+            Route::delete('/saas/users/{user}', [SaasAdminController::class, 'deleteUser']);
+
             Route::post('/saas/plans', [SaasAdminController::class, 'createPlan']);
             Route::patch('/saas/plans/{plan}', [SaasAdminController::class, 'updatePlan']);
+            Route::delete('/saas/plans/{plan}', [SaasAdminController::class, 'deletePlan']);
+
             Route::post('/saas/boards', [SaasAdminController::class, 'createBoard']);
+            Route::patch('/saas/boards/{board}', [SaasAdminController::class, 'updateBoard']);
+            Route::delete('/saas/boards/{board}', [SaasAdminController::class, 'deleteBoard']);
+
             Route::post('/saas/publishers', [SaasAdminController::class, 'createPublisher']);
+            Route::patch('/saas/publishers/{publisher}', [SaasAdminController::class, 'updatePublisher']);
+            Route::delete('/saas/publishers/{publisher}', [SaasAdminController::class, 'deletePublisher']);
+
             Route::post('/saas/textbooks', [SaasAdminController::class, 'createTextbook']);
+            Route::patch('/saas/textbooks/{textbook}', [SaasAdminController::class, 'updateTextbook']);
+            Route::delete('/saas/textbooks/{textbook}', [SaasAdminController::class, 'deleteTextbook']);
+
+            Route::patch('/saas/chapters/{chapter}', [SaasAdminController::class, 'updateChapter']);
+            Route::delete('/saas/chapters/{chapter}', [SaasAdminController::class, 'deleteChapter']);
         });
     });
 });

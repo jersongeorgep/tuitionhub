@@ -214,10 +214,53 @@ class SchoolTutoinSaasTest extends TestCase
             'status' => 'active',
         ])->assertOk()->assertJsonPath('license.seat_quota', 300);
 
-        $this->postJson('/api/v1/admin/saas/boards', [
+        $boardRes = $this->postJson('/api/v1/admin/saas/boards', [
             'name' => 'ICSE',
             'code' => 'ICSE_CISCE',
             'region' => 'All India',
         ])->assertCreated()->assertJsonPath('board.code', 'ICSE_CISCE');
+
+        $boardId = $boardRes->json('board.id');
+        $this->patchJson("/api/v1/admin/saas/boards/{$boardId}", [
+            'name' => 'CISCE ICSE',
+            'code' => 'ICSE_CISCE',
+            'region' => 'India',
+        ])->assertOk()->assertJsonPath('board.name', 'CISCE ICSE');
+        $this->deleteJson("/api/v1/admin/saas/boards/{$boardId}")->assertOk();
+
+        // Full School View, Edit, Delete
+        $this->getJson("/api/v1/admin/saas/schools/{$school->id}")->assertOk()->assertJsonPath('school.id', $school->id);
+        $this->patchJson("/api/v1/admin/saas/schools/{$school->id}", [
+            'name' => 'Green Valley International Academy',
+            'code' => $school->code,
+            'city' => 'Bengaluru',
+            'status' => 'active',
+        ])->assertOk()->assertJsonPath('school.name', 'Green Valley International Academy');
+        $this->deleteJson("/api/v1/admin/saas/schools/{$school->id}")->assertOk();
+
+        // Full User Add, View, Edit, Delete + Self-Delete Guard
+        $this->deleteJson("/api/v1/admin/saas/users/{$admin->id}")->assertStatus(422);
+        $uRes = $this->postJson('/api/v1/admin/saas/users', [
+            'name' => 'Temp Reviewer',
+            'email' => 'temp.reviewer@schooltutoin.app',
+            'password' => 'Password123!',
+            'role' => 'teacher',
+        ])->assertCreated();
+        $uid = $uRes->json('user.id');
+        $this->getJson("/api/v1/admin/saas/users/{$uid}")->assertOk()->assertJsonPath('user.email', 'temp.reviewer@schooltutoin.app');
+        $this->patchJson("/api/v1/admin/saas/users/{$uid}", ['name' => 'Senior Reviewer'])->assertOk()->assertJsonPath('user.name', 'Senior Reviewer');
+        $this->deleteJson("/api/v1/admin/saas/users/{$uid}")->assertOk();
+
+        // Plan Add, Edit, Delete
+        $pRes = $this->postJson('/api/v1/admin/saas/plans', [
+            'code' => 'test_quarterly',
+            'name' => 'Quarterly Test',
+            'audience' => 'individual',
+            'billing_cycle' => 'monthly',
+            'price_inr' => 299,
+        ])->assertCreated();
+        $pid = $pRes->json('plan.id');
+        $this->patchJson("/api/v1/admin/saas/plans/{$pid}", ['name' => 'Quarterly Pro', 'price_inr' => 349])->assertOk()->assertJsonPath('plan.price_inr', 349);
+        $this->deleteJson("/api/v1/admin/saas/plans/{$pid}")->assertOk();
     }
 }
