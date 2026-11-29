@@ -21,6 +21,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { DEMO_ACCOUNTS, useAuth } from '@/context/AuthContext';
+import { useCurrency } from '@/context/CurrencyContext';
 import { speakText } from '@/lib/api';
 import { SoundWave } from '@/components/SoundWave';
 
@@ -31,6 +32,7 @@ const HERO_DEMO_WORDS: Record<
     pos: string;
     ipa: string;
     en: string;
+    ar: string;
     ml: string;
     hi: string;
     example: string;
@@ -42,19 +44,21 @@ const HERO_DEMO_WORDS: Record<
     pos: 'adjective',
     ipa: '/ˈbjuːtɪfəl/',
     en: 'Very pretty or pleasing to see.',
+    ar: 'جميل',
     ml: 'മനോഹരമായ',
     hi: 'सुंदर',
-    example: 'The garden has beautiful flowers.',
+    example: 'The Doha garden has beautiful flowers.',
     emoji: '🌺',
   },
   garden: {
     word: 'garden',
     pos: 'noun',
     ipa: '/ˈɡɑːrdən/',
-    en: 'A piece of land where flowers, fruits, or plants grow.',
+    en: 'A piece of land where flowers, palms, or plants grow.',
+    ar: 'حديقة',
     ml: 'പൂന്തോട്ടം',
     hi: 'बगीचा',
-    example: 'Grandfather waters our green garden every morning.',
+    example: 'Families stroll in the green garden at Aspire Park.',
     emoji: '🌿',
   },
   river: {
@@ -62,6 +66,7 @@ const HERO_DEMO_WORDS: Record<
     pos: 'noun',
     ipa: '/ˈrɪvər/',
     en: 'A large natural stream of fresh water flowing toward the sea.',
+    ar: 'نهر',
     ml: 'നദി',
     hi: 'नदी',
     example: 'Boats sail gently across the wide river.',
@@ -71,7 +76,8 @@ const HERO_DEMO_WORDS: Record<
     word: 'bank',
     pos: 'noun (river context)',
     ipa: '/bæŋk/',
-    en: 'The raised land along the side of a river — not a money bank!',
+    en: 'The raised land along the side of a river — not a financial bank!',
+    ar: 'ضفة النهر',
     ml: 'നദീതീരം',
     hi: 'नदी का किनारा',
     example: 'The little bird rested on the grassy river bank.',
@@ -119,10 +125,11 @@ const PIPELINE_STEPS = [
 
 export default function HomePage() {
   const { demoLogin } = useAuth();
+  const { formatMoney } = useCurrency();
   const router = useRouter();
   const [selectedWord, setSelectedWord] = useState<string>('beautiful');
   const [exploredWords, setExploredWords] = useState<string[]>(['beautiful']);
-  const [langTab, setLangTab] = useState<'en' | 'ml' | 'hi'>('ml');
+  const [langTab, setLangTab] = useState<'ar' | 'ml' | 'hi' | 'en'>('ar');
   const [speakingMode, setSpeakingMode] = useState<'normal' | 'slow' | null>(null);
   const [activePipeline, setActivePipeline] = useState<number>(2);
   const [loadingRole, setLoadingRole] = useState<string | null>(null);
@@ -165,7 +172,7 @@ export default function HomePage() {
             <div className="lg:col-span-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-bold text-emerald-200 backdrop-blur-md">
                 <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                LKG to Class 12 • Kerala State Board &amp; CBSE • Multi-Tenant SaaS
+                Qatar &amp; GCC • Cambridge • IB • British • Qatar MOEHE • CBSE Intl
               </div>
 
               <h1 className="mt-5 text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-[3.3rem] lg:leading-[1.1]">
@@ -185,7 +192,7 @@ export default function HomePage() {
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
-                  onClick={() => launchDemo('aarav.student@example.com', '/student')}
+                  onClick={() => launchDemo('yusuf.student@example.qa', '/student')}
                   disabled={!!loadingRole}
                   className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 px-7 py-4 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/30 hover:from-amber-300 hover:to-orange-300"
                 >
@@ -195,12 +202,12 @@ export default function HomePage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => launchDemo('principal@stmarys.edu.in', '/school')}
+                  onClick={() => launchDemo('principal@dohaintl.edu.qa', '/school')}
                   disabled={!!loadingRole}
                   className="btn-tactile inline-flex items-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-6 py-4 text-sm font-bold text-white backdrop-blur-md hover:bg-white/20"
                 >
                   <Building2 className="h-4 w-4 text-emerald-300" />
-                  Explore School ERP
+                  Explore Doha School ERP
                 </button>
               </div>
 
@@ -395,9 +402,10 @@ export default function HomePage() {
                 </div>
 
                 {/* Language Switcher */}
-                <div className="mt-5 flex gap-1.5 rounded-2xl bg-slate-200/70 p-1">
+                <div className="mt-5 flex gap-1 rounded-2xl bg-slate-200/70 p-1">
                   {(
                     [
+                      ['ar', 'العربية (AR)'],
                       ['ml', 'Malayalam'],
                       ['hi', 'Hindi'],
                       ['en', 'English'],
@@ -407,7 +415,7 @@ export default function HomePage() {
                       key={code}
                       type="button"
                       onClick={() => setLangTab(code)}
-                      className={`flex-1 rounded-xl py-2 text-xs font-extrabold transition ${
+                      className={`flex-1 rounded-xl py-2 text-[11px] font-extrabold transition ${
                         langTab === code
                           ? 'bg-slate-900 text-white shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -425,6 +433,17 @@ export default function HomePage() {
                     </div>
                     <p className="mt-1 text-sm font-semibold text-slate-800">{activeDemo.en}</p>
                   </div>
+
+                  {langTab === 'ar' && (
+                    <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50 p-4">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                        Arabic Translation (العربية)
+                      </div>
+                      <div dir="rtl" className="mt-1 text-2xl font-extrabold text-emerald-950">
+                        {activeDemo.ar}
+                      </div>
+                    </div>
+                  )}
 
                   {langTab === 'ml' && (
                     <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50 p-4">
@@ -457,7 +476,7 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => launchDemo('aarav.student@example.com', '/student/chapters/1')}
+                onClick={() => launchDemo('yusuf.student@example.qa', '/student/chapters/1')}
                 className="btn-tactile mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white shadow-md shadow-emerald-200 hover:bg-emerald-700"
               >
                 Open Full Interactive Chapter 1
@@ -711,7 +730,8 @@ export default function HomePage() {
                 Ready to see Individual &amp; School pricing?
               </div>
               <div className="text-xs text-slate-600">
-                Start free, subscribe from ₹99/month, or launch a 30-day multi-tenant school pilot.
+                Start free, subscribe from {formatMoney(29)}/month, or launch a 30-day multi-tenant
+                Qatar school pilot in QAR, USD, AED, SAR, GBP, or INR.
               </div>
             </div>
           </div>

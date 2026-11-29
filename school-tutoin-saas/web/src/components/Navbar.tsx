@@ -8,6 +8,7 @@ import {
   Building2,
   ChevronDown,
   CreditCard,
+  Globe,
   GraduationCap,
   LogOut,
   ShieldCheck,
@@ -15,9 +16,11 @@ import {
   Users,
 } from 'lucide-react';
 import { DEMO_ACCOUNTS, useAuth } from '@/context/AuthContext';
+import { type CurrencyCode, useCurrency } from '@/context/CurrencyContext';
 
 export function Navbar() {
   const { user, demoLogin, logout } = useAuth();
+  const { currency, currencies, setCurrencyCode } = useCurrency();
   const pathname = usePathname();
   const router = useRouter();
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -43,19 +46,22 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-5">
           <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white shadow-sm">
               <GraduationCap className="h-5 w-5" />
             </div>
             <div className="leading-tight">
-              <div className="text-base font-bold tracking-tight text-slate-900">
+              <div className="flex items-center gap-1.5 text-base font-bold tracking-tight text-slate-900">
                 School Tutoin
+                <span className="rounded-md bg-rose-900 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
+                  Qatar
+                </span>
               </div>
               <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-600">
-                AI Learning &amp; School SaaS
+                International AI Learning SaaS
               </div>
             </div>
           </Link>
@@ -82,8 +88,25 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Quick Role Switcher for Demo Evaluation */}
+        <div className="flex items-center gap-2.5">
+          {/* Global Multi-Currency Switcher (QAR / USD / AED / SAR / GBP / INR) */}
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
+            <Globe className="h-3.5 w-3.5 text-indigo-600" />
+            <select
+              aria-label="Select currency"
+              value={currency.code}
+              onChange={(e) => setCurrencyCode(e.target.value as CurrencyCode)}
+              className="bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none cursor-pointer"
+            >
+              {currencies.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} ({c.symbol})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* 1-Click Qatar Demo Role Switcher */}
           <div className="relative">
             <button
               type="button"
@@ -97,9 +120,9 @@ export function Navbar() {
             </button>
 
             {switcherOpen && (
-              <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+              <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
                 <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  1-Click SaaS Role Preview
+                  1-Click Qatar Region Demo Accounts
                 </div>
                 {DEMO_ACCOUNTS.map((acc) => (
                   <button
@@ -119,10 +142,10 @@ export function Navbar() {
           </div>
 
           {user ? (
-            <div className="flex items-center gap-2.5">
-              <div className="hidden text-right sm:block">
+            <div className="flex items-center gap-2">
+              <div className="hidden text-right lg:block">
                 <div className="text-xs font-semibold text-slate-900">{user.name}</div>
-                <div className="text-[11px] text-emerald-600 font-medium">
+                <div className="text-[11px] font-medium text-emerald-600">
                   {user.entitlement?.plan_name || user.role}
                 </div>
               </div>

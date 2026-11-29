@@ -17,6 +17,8 @@ class School extends Model
         'address',
         'city',
         'state',
+        'country',
+        'currency',
         'academic_year',
         'is_verified',
         'status',

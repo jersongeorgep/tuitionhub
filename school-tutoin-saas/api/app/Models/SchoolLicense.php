@@ -18,6 +18,7 @@ class SchoolLicense extends Model
         'starts_at',
         'ends_at',
         'contract_amount_inr',
+        'currency',
     ];
 
     protected function casts(): array

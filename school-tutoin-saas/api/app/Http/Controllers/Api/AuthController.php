@@ -29,7 +29,7 @@ class AuthController extends Controller
             'role' => ['required', Rule::in(['student', 'parent', 'school_admin'])],
             'phone' => ['nullable', 'string', 'max:24'],
             'grade_level' => ['nullable', 'string', 'max:32'],
-            'preferred_language' => ['nullable', Rule::in(['en', 'ml', 'hi'])],
+            'preferred_language' => ['nullable', Rule::in(['en', 'ar', 'ml', 'hi'])],
             'school_name' => ['required_if:role,school_admin', 'nullable', 'string', 'max:160'],
             'school_city' => ['nullable', 'string', 'max:64'],
         ]);

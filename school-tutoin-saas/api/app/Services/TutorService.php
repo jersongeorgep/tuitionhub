@@ -37,11 +37,15 @@ class TutorService
         // 1. Check if asking about a specific word from this chapter
         foreach ($spans as $span) {
             if (str_contains($lowerQ, Str::lower($span->surface_word)) || str_contains($lowerQ, Str::lower($span->lemma))) {
+                $ar = $span->translations['ar'] ?? null;
                 $ml = $span->translations['ml'] ?? null;
                 $hi = $span->translations['hi'] ?? null;
                 $reply = "In \"{$chapter->title}\", **{$span->surface_word}** ({$span->ipa_phonetic}) means: {$span->meaning_en}";
+                if ($ar) {
+                    $reply .= "\n\n• **Arabic:** {$ar}";
+                }
                 if ($ml) {
-                    $reply .= "\n\n• **Malayalam:** {$ml}";
+                    $reply .= "\n• **Malayalam:** {$ml}";
                 }
                 if ($hi) {
                     $reply .= "\n• **Hindi:** {$hi}";
@@ -63,7 +67,23 @@ class TutorService
             }
         }
 
-        // 2. "Explain in Malayalam" or regional language request
+        // 2. "Explain in Arabic" or "Explain in Malayalam" regional language request
+        if (str_contains($lowerQ, 'arabic') || $language === 'ar') {
+            $wordLines = $spans->take(4)->map(fn ($w) => "• **{$w->surface_word}** = ".($w->translations['ar'] ?? $w->meaning_en))->implode("\n");
+            $simple = $paragraph?->simple_explanation ?: $chapter->summary;
+
+            return [
+                'reply' => "Here is a {$gradeLevel}-friendly explanation with Arabic key vocabulary from **{$chapter->title}**:\n\n{$simple}\n\n**Key Arabic Words in this paragraph:**\n{$wordLines}",
+                'grade_adapted_for' => $gradeLevel,
+                'grounded_source' => $paragraph ? "Paragraph {$paragraph->order_index} (Page {$paragraph->page_number})" : $chapter->title,
+                'follow_up_prompts' => [
+                    'Explain this paragraph in simple English',
+                    'Give me another everyday example',
+                    'Quiz me on this paragraph',
+                ],
+            ];
+        }
+
         if (str_contains($lowerQ, 'malayalam') || $language === 'ml') {
             $wordLines = $spans->take(4)->map(fn ($w) => "• **{$w->surface_word}** = ".($w->translations['ml'] ?? $w->meaning_en))->implode("\n");
             $simple = $paragraph?->simple_explanation ?: $chapter->summary;

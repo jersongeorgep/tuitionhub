@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useCurrency } from '@/context/CurrencyContext';
 import { apiFetch } from '@/lib/api';
 import { ProgressRing } from '@/components/ProgressRing';
 
@@ -107,6 +108,7 @@ const AVATAR_GRADIENTS = [
 
 export default function ParentPortalPage() {
   const { user, loading: authLoading, demoLogin } = useAuth();
+  const { formatMoney } = useCurrency();
   const [children, setChildren] = useState<ChildDashboard[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'learning' | 'attendance_hw' | 'notices_fees'>(
@@ -168,11 +170,11 @@ export default function ParentPortalPage() {
             </p>
             <button
               type="button"
-              onClick={() => demoLogin('meera.parent@example.com')}
+              onClick={() => demoLogin('khalid.parent@example.qa')}
               className="btn-tactile mt-6 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-rose-500 to-indigo-600 px-7 py-3.5 text-sm font-extrabold text-white shadow-lg hover:opacity-95"
             >
               <Users className="h-4 w-4" />
-              Enter as Meera Nair (Mother of 2)
+              Enter as Khalid Al-Thani (Parent of 2 in Doha)
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -833,7 +835,7 @@ export default function ParentPortalPage() {
                         </div>
                         <div className="text-right">
                           <div className="text-base font-extrabold text-slate-950">
-                            ₹{inv.amount_inr.toLocaleString('en-IN')}
+                            {formatMoney(inv.amount_inr)}
                           </div>
                           <span
                             className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${

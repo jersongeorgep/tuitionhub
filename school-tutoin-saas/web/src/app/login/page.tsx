@@ -14,9 +14,9 @@ export default function LoginPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [gradeLevel, setGradeLevel] = useState('Class 4');
+  const [gradeLevel, setGradeLevel] = useState('Year 4');
   const [schoolName, setSchoolName] = useState('');
-  const [schoolCity, setSchoolCity] = useState('Kochi');
+  const [schoolCity, setSchoolCity] = useState('Doha');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 

@@ -12,6 +12,7 @@ class FeeInvoice extends Model
         'student_user_id',
         'title',
         'amount_inr',
+        'currency',
         'due_date',
         'status',
         'paid_at',

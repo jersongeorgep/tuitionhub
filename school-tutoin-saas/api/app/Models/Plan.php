@@ -12,6 +12,7 @@ class Plan extends Model
         'audience',
         'billing_cycle',
         'price_inr',
+        'currency',
         'per_student_annual_inr',
         'features',
         'includes_erp',

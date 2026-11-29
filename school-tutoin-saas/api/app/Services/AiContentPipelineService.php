@@ -19,26 +19,25 @@ class AiContentPipelineService
      * when external LLM keys (GEMINI_API_KEY / OPENAI_API_KEY) are not configured.
      */
     private const BUILTIN_LEXICON = [
-        'beautiful' => ['pos' => 'adjective', 'ipa' => '/ˈbjuːtɪfəl/', 'en' => 'Very pretty or pleasing to see.', 'ml' => 'മനോഹരമായ', 'hi' => 'सुंदर', 'ex' => 'The garden has beautiful flowers.'],
-        'garden' => ['pos' => 'noun', 'ipa' => '/ˈɡɑːrdən/', 'en' => 'A piece of land where flowers, fruits, or vegetables are grown.', 'ml' => 'പൂന്തോട്ടം', 'hi' => 'बगीचा', 'ex' => 'Children love playing in the green garden.'],
-        'morning' => ['pos' => 'noun', 'ipa' => '/ˈmɔːrnɪŋ/', 'en' => 'The early part of the day from sunrise until noon.', 'ml' => 'രാവിലെ', 'hi' => 'सुबह', 'ex' => 'Birds sing sweetly every morning.'],
-        'sunlight' => ['pos' => 'noun', 'ipa' => '/ˈsʌnlaɪt/', 'en' => 'The bright warm light that comes from the sun.', 'ml' => 'സൂര്യപ്രകാശം', 'hi' => 'धूप', 'ex' => 'Plants need sunlight to grow healthy and tall.'],
-        'river' => ['pos' => 'noun', 'ipa' => '/ˈrɪvər/', 'en' => 'A large natural stream of fresh water flowing toward the sea.', 'ml' => 'നദി', 'hi' => 'नदी', 'ex' => 'Boats sail gently across the wide river.'],
-        'water' => ['pos' => 'noun', 'ipa' => '/ˈwɔːtər/', 'en' => 'A clear liquid essential for all living plants, animals, and people.', 'ml' => 'വെള്ളം', 'hi' => 'पानी', 'ex' => 'Drink clean water every day to stay healthy.'],
-        'energy' => ['pos' => 'noun', 'ipa' => '/ˈenərdʒi/', 'en' => 'The power or ability to do work, move, or grow.', 'ml' => 'ഊർജ്ജം', 'hi' => 'ऊर्जा', 'ex' => 'Healthy food gives our body energy to study and play.'],
-        'photosynthesis' => ['pos' => 'noun', 'ipa' => '/ˌfoʊtoʊˈsɪnθəsɪs/', 'en' => 'The process by which green plants use sunlight, water, and carbon dioxide to make food.', 'ml' => 'പ്രകാശസംശ്ലേഷണം', 'hi' => 'प्रकाश संश्लेषण', 'ex' => 'Leaves carry out photosynthesis during the daytime.'],
-        'chlorophyll' => ['pos' => 'noun', 'ipa' => '/ˈklɔːrəfɪl/', 'en' => 'The green pigment inside plant leaves that absorbs sunlight.', 'ml' => 'ഹരിതകം', 'hi' => 'पर्णहरित', 'ex' => 'Chlorophyll gives leaves their bright green colour.'],
-        'fraction' => ['pos' => 'noun', 'ipa' => '/ˈfrækʃən/', 'en' => 'A numerical part of a whole object or group divided into equal pieces.', 'ml' => 'ഭിന്നസംഖ്യ', 'hi' => 'भिन्न', 'ex' => 'One slice out of four equal pizza slices is the fraction 1/4.'],
-        'equal' => ['pos' => 'adjective', 'ipa' => '/ˈiːkwəl/', 'en' => 'Having the exact same size, value, or amount.', 'ml' => 'തുല്യമായ', 'hi' => 'बराबर', 'ex' => 'We shared the cake into two equal halves.'],
-        'curious' => ['pos' => 'adjective', 'ipa' => '/ˈkjʊriəs/', 'en' => 'Eager to learn, explore, or know more about something.', 'ml' => 'ജിജ്ഞാസയുള്ള', 'hi' => 'जिज्ञासु', 'ex' => 'The curious student asked many thoughtful questions.'],
-        'discover' => ['pos' => 'verb', 'ipa' => '/dɪˈskʌvər/', 'en' => 'To find or learn something new for the first time.', 'ml' => 'കണ്ടെത്തുക', 'hi' => 'खोजना', 'ex' => 'Scientists discover new facts through experiments.'],
-        'protect' => ['pos' => 'verb', 'ipa' => '/prəˈtekt/', 'en' => 'To keep someone or something safe from harm or damage.', 'ml' => 'സംരക്ഷിക്കുക', 'hi' => 'रक्षा करना', 'ex' => 'Trees protect the soil from being washed away.'],
-        'nature' => ['pos' => 'noun', 'ipa' => '/ˈneɪtʃər/', 'en' => 'The physical world including plants, animals, rivers, and mountains.', 'ml' => 'പ്രകൃതി', 'hi' => 'प्रकृति', 'ex' => 'We must respect and care for nature.'],
-        'journey' => ['pos' => 'noun', 'ipa' => '/ˈdʒɜːrni/', 'en' => 'An act of travelling from one place to another.', 'ml' => 'യാത്ര', 'hi' => 'यात्रा', 'ex' => 'The train journey through the hills was exciting.'],
-        'science' => ['pos' => 'noun', 'ipa' => '/ˈsaɪəns/', 'en' => 'The careful study of the world through observation and experiments.', 'ml' => 'ശാസ്ത്രം', 'hi' => 'विज्ञान', 'ex' => 'Science helps us understand how rainbows form.'],
-        'gravity' => ['pos' => 'noun', 'ipa' => '/ˈɡrævɪti/', 'en' => 'The invisible force that pulls objects toward the centre of the Earth.', 'ml' => 'ഗുരുത്വാകർഷണം', 'hi' => 'गुरुत्वाकर्षण', 'ex' => 'Gravity pulls a dropped ball back to the ground.'],
-        'habitat' => ['pos' => 'noun', 'ipa' => '/ˈhæbɪtæt/', 'en' => 'The natural home or environment where an animal or plant lives.', 'ml' => 'ആവാസവ്യവസ്ഥ', 'hi' => 'प्राकृतिक आवास', 'ex' => 'A pond is the natural habitat of frogs and lotus plants.'],
-        'oxygen' => ['pos' => 'noun', 'ipa' => '/ˈɒksɪdʒən/', 'en' => 'A vital gas in the air that humans and animals breathe to stay alive.', 'ml' => 'ഓക്സിജൻ', 'hi' => 'ऑक्सीजन', 'ex' => 'Green trees release fresh oxygen into the air.'],
+        'beautiful' => ['pos' => 'adjective', 'ipa' => '/ˈbjuːtɪfəl/', 'en' => 'Very pretty or pleasing to see.', 'ar' => 'جميل', 'ml' => 'മനോഹരമായ', 'hi' => 'सुंदर', 'ex' => 'The Doha garden has beautiful flowers.'],
+        'garden' => ['pos' => 'noun', 'ipa' => '/ˈɡɑːrdən/', 'en' => 'A piece of land where flowers, palms, or vegetables are grown.', 'ar' => 'حديقة', 'ml' => 'പൂന്തോട്ടം', 'hi' => 'बगीचा', 'ex' => 'Families enjoy walking in the green garden at Aspire Park.'],
+        'morning' => ['pos' => 'noun', 'ipa' => '/ˈmɔːrnɪŋ/', 'en' => 'The early part of the day from sunrise until noon.', 'ar' => 'صباح', 'ml' => 'രാവിലെ', 'hi' => 'सुबह', 'ex' => 'A cool breeze blows along the Corniche every morning.'],
+        'sunlight' => ['pos' => 'noun', 'ipa' => '/ˈsʌnlaɪt/', 'en' => 'The bright warm light that comes from the sun.', 'ar' => 'ضوء الشمس', 'ml' => 'സൂര്യപ്രകാശം', 'hi' => 'धूप', 'ex' => 'Plants need sunlight to grow healthy and tall.'],
+        'river' => ['pos' => 'noun', 'ipa' => '/ˈrɪvər/', 'en' => 'A large natural stream of fresh water flowing toward the sea.', 'ar' => 'نهر', 'ml' => 'നദി', 'hi' => 'नदी', 'ex' => 'Boats sail gently across the wide river.'],
+        'water' => ['pos' => 'noun', 'ipa' => '/ˈwɔːtər/', 'en' => 'A clear liquid essential for all living plants, animals, and people.', 'ar' => 'ماء', 'ml' => 'വെള്ളം', 'hi' => 'पानी', 'ex' => 'Conserving clean water is vital in desert climates.'],
+        'energy' => ['pos' => 'noun', 'ipa' => '/ˈenərdʒi/', 'en' => 'The power or ability to do work, move, or grow.', 'ar' => 'طاقة', 'ml' => 'ഊർജ്ജം', 'hi' => 'ऊर्जा', 'ex' => 'Solar panels in Qatar turn sunlight into clean energy.'],
+        'photosynthesis' => ['pos' => 'noun', 'ipa' => '/ˌfoʊtoʊˈsɪnθəsɪs/', 'en' => 'The process by which green plants use sunlight, water, and carbon dioxide to make food.', 'ar' => 'البناء الضوئي', 'ml' => 'പ്രകാശസംശ്ലേഷണം', 'hi' => 'प्रकाश संश्लेषण', 'ex' => 'Leaves carry out photosynthesis during the daytime.'],
+        'chlorophyll' => ['pos' => 'noun', 'ipa' => '/ˈklɔːrəfɪl/', 'en' => 'The green pigment inside plant leaves that absorbs sunlight.', 'ar' => 'الكلوروفيل', 'ml' => 'ഹരിതകം', 'hi' => 'पर्णहरित', 'ex' => 'Chlorophyll gives leaves their bright green colour.'],
+        'fraction' => ['pos' => 'noun', 'ipa' => '/ˈfrækʃən/', 'en' => 'A numerical part of a whole object or group divided into equal pieces.', 'ar' => 'كسر رياضي', 'ml' => 'ഭിന്നസംഖ്യ', 'hi' => 'भिन्न', 'ex' => 'One slice out of four equal flatbread pieces is the fraction 1/4.'],
+        'equal' => ['pos' => 'adjective', 'ipa' => '/ˈiːkwəl/', 'en' => 'Having the exact same size, value, or amount.', 'ar' => 'متساوي', 'ml' => 'തുല്യമായ', 'hi' => 'बराबर', 'ex' => 'We divided 20 Qatari Riyals into two equal shares of 10 QAR.'],
+        'curious' => ['pos' => 'adjective', 'ipa' => '/ˈkjʊriəs/', 'en' => 'Eager to learn, explore, or know more about something.', 'ar' => 'فضولي / محب للمعرفة', 'ml' => 'ജിജ്ഞാസയുള്ള', 'hi' => 'जिज्ञासु', 'ex' => 'The curious student asked thoughtful questions in science lab.'],
+        'discover' => ['pos' => 'verb', 'ipa' => '/dɪˈskʌvər/', 'en' => 'To find or learn something new for the first time.', 'ar' => 'يكتشف', 'ml' => 'കണ്ടെത്തുക', 'hi' => 'खोजना', 'ex' => 'Scientists discover new facts through experiments.'],
+        'protect' => ['pos' => 'verb', 'ipa' => '/prəˈtekt/', 'en' => 'To keep someone or something safe from harm or damage.', 'ar' => 'يحمي', 'ml' => 'സംരക്ഷിക്കുക', 'hi' => 'रक्षा करना', 'ex' => 'Mangroves protect Qatar coastlines and marine life.'],
+        'nature' => ['pos' => 'noun', 'ipa' => '/ˈneɪtʃər/', 'en' => 'The physical world including plants, animals, deserts, and seas.', 'ar' => 'الطبيعة', 'ml' => 'പ്രകൃതി', 'hi' => 'प्रकृति', 'ex' => 'We must respect and care for nature.'],
+        'heritage' => ['pos' => 'noun', 'ipa' => '/ˈherɪtɪdʒ/', 'en' => 'Valued traditions, history, and culture passed down through generations.', 'ar' => 'تراث', 'ml' => 'പൈതൃകം', 'hi' => 'विरासत', 'ex' => 'Souq Waqif celebrates Qatar\'s rich cultural heritage.'],
+        'gravity' => ['pos' => 'noun', 'ipa' => '/ˈɡrævɪti/', 'en' => 'The invisible force that pulls objects toward the centre of the Earth.', 'ar' => 'الجاذبية', 'ml' => 'ഗുരുത്വാകർഷണം', 'hi' => 'गुरुत्वाकर्षण', 'ex' => 'Gravity pulls a dropped ball back to the ground.'],
+        'habitat' => ['pos' => 'noun', 'ipa' => '/ˈhæbɪtæt/', 'en' => 'The natural home or environment where an animal or plant lives.', 'ar' => 'موطن طبيعي', 'ml' => 'ആവാസവ്യവസ്ഥ', 'hi' => 'प्राकृतिक आवास', 'ex' => 'Al Thakira mangroves are a vital habitat for flamingos.'],
+        'oxygen' => ['pos' => 'noun', 'ipa' => '/ˈɒksɪdʒən/', 'en' => 'A vital gas in the air that humans and animals breathe to stay alive.', 'ar' => 'الأكسجين', 'ml' => 'ഓക്സിജൻ', 'hi' => 'ऑक्सीजन', 'ex' => 'Green trees release fresh oxygen into the air.'],
     ];
 
     /**
@@ -288,8 +287,8 @@ class AiContentPipelineService
                             ? 'The raised land along the side of a river or stream.'
                             : 'A safe institution where people deposit, save, and borrow money.',
                         'translations' => $isRiverContext
-                            ? ['ml' => 'നദീതീരം', 'hi' => 'नदी का किनारा']
-                            : ['ml' => 'ബാങ്ക് (ധനകാര്യ സ്ഥാപനം)', 'hi' => 'बैंक (वित्तीय संस्थान)'],
+                            ? ['ar' => 'ضفة النهر', 'ml' => 'നദീതീരം', 'hi' => 'नदी का किनारा']
+                            : ['ar' => 'بنك (مؤسسة مالية)', 'ml' => 'ബാങ്ക് (ധനകാര്യ സ്ഥാപനം)', 'hi' => 'बैंक (वित्तीय संस्थान)'],
                         'simple_example' => $isRiverContext
                             ? 'We sat under a shade tree on the grassy river bank.'
                             : 'My mother visited the bank to open a savings account.',
@@ -309,7 +308,7 @@ class AiContentPipelineService
                         'part_of_speech' => $entry['pos'],
                         'ipa_phonetic' => $entry['ipa'],
                         'meaning_en' => $entry['en'],
-                        'translations' => ['ml' => $entry['ml'], 'hi' => $entry['hi']],
+                        'translations' => ['ar' => $entry['ar'], 'ml' => $entry['ml'], 'hi' => $entry['hi']],
                         'simple_example' => $entry['ex'],
                         'difficulty_level' => strlen($word) >= 9 ? 'hard' : 'easy',
                     ];

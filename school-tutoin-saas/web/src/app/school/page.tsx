@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useCurrency } from '@/context/CurrencyContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import { ProgressRing } from '@/components/ProgressRing';
 
@@ -87,6 +88,7 @@ interface FeeItem {
 
 export default function SchoolErpPage() {
   const { user, loading: authLoading, demoLogin } = useAuth();
+  const { formatMoney } = useCurrency();
   const [tab, setTab] = useState<'overview' | 'students' | 'diary' | 'notices_fees'>('overview');
   const [data, setData] = useState<SchoolDashboardData | null>(null);
   const [students, setStudents] = useState<EnrolledStudent[]>([]);
@@ -99,7 +101,7 @@ export default function SchoolErpPage() {
   const [attendanceMap, setAttendanceMap] = useState<Record<number, string>>({});
   const [csvClassroomId, setCsvClassroomId] = useState<string>('');
   const [csvText, setCsvText] = useState(
-    'name,email,roll_number\nKiran Das,kiran.student@stmarys.edu.in,04A-02\nAnanya Raj,ananya.student@stmarys.edu.in,04A-03'
+    'name,email,roll_number\nLayla Al-Kuwari,layla.student@dohaintl.edu.qa,DIA-04A-02\nZaid Al-Harbi,zaid.student@dohaintl.edu.qa,DIA-04A-03'
   );
   const [diaryForm, setDiaryForm] = useState({
     classroom_id: '',
@@ -176,10 +178,10 @@ export default function SchoolErpPage() {
         </p>
         <button
           type="button"
-          onClick={() => demoLogin('principal@stmarys.edu.in')}
+          onClick={() => demoLogin('principal@dohaintl.edu.qa')}
           className="mt-6 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
         >
-          Sign in as St. Mary&apos;s Principal
+          Sign in as Doha Intl Academy Principal
         </button>
       </div>
     );
@@ -327,7 +329,7 @@ export default function SchoolErpPage() {
               ['Active Students', data.metrics.total_students],
               ['Present Today', data.metrics.present_today],
               ['Classrooms', data.metrics.classrooms_count],
-              ['Pending Fees', `₹${data.metrics.pending_fees_inr.toLocaleString('en-IN')}`],
+              ['Pending Fees', formatMoney(data.metrics.pending_fees_inr)],
             ].map(([k, v]) => (
               <div key={String(k)} className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
                 <div className="text-xs text-slate-500">{k}</div>
@@ -659,7 +661,7 @@ export default function SchoolErpPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-sm font-extrabold text-slate-900">
-                      ₹{f.amount_inr.toLocaleString('en-IN')}
+                      {formatMoney(f.amount_inr)}
                     </span>
                     {f.status === 'paid' ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">

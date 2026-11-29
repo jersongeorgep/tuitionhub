@@ -103,7 +103,7 @@ export function InteractiveChapterReader({ chapter }: Props) {
   const [exploredSpanIds, setExploredSpanIds] = useState<Set<number>>(
     () => new Set(allSpans[0] ? [allSpans[0].id] : [])
   );
-  const [lang, setLang] = useState<'ml' | 'hi' | 'en'>('ml');
+  const [lang, setLang] = useState<'ar' | 'ml' | 'hi' | 'en'>('ar');
   const [fontScale, setFontScale] = useState<number>(1);
   const [showSimpleExplanations, setShowSimpleExplanations] = useState<boolean>(true);
   const [savedIds, setSavedIds] = useState<Set<number>>(() => {
@@ -134,7 +134,7 @@ export function InteractiveChapterReader({ chapter }: Props) {
       source: 'Approved Textbook Content',
       followUps: [
         'Explain this paragraph in simple English',
-        'Explain in Malayalam',
+        'Explain in Arabic',
         'Give me another everyday example',
         'Quiz me on this paragraph',
       ],
@@ -698,19 +698,20 @@ export function InteractiveChapterReader({ chapter }: Props) {
                 </div>
 
                 <div className="p-6">
-                  <div className="flex gap-1.5 rounded-2xl bg-slate-100 p-1">
+                  <div className="flex gap-1 rounded-2xl bg-slate-100 p-1">
                     {(
                       [
+                        ['ar', 'العربية (AR)'],
                         ['ml', 'Malayalam'],
                         ['hi', 'Hindi'],
-                        ['en', 'English Only'],
+                        ['en', 'English'],
                       ] as const
                     ).map(([code, lbl]) => (
                       <button
                         key={code}
                         type="button"
                         onClick={() => setLang(code)}
-                        className={`flex-1 rounded-xl py-2 text-xs font-extrabold transition ${
+                        className={`flex-1 rounded-xl py-2 text-[11px] font-extrabold transition ${
                           lang === code ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600'
                         }`}
                       >
@@ -732,9 +733,16 @@ export function InteractiveChapterReader({ chapter }: Props) {
                     {lang !== 'en' && selectedSpan.translations?.[lang] && (
                       <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50 p-4">
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                          {lang === 'ml' ? 'Malayalam Translation' : 'Hindi Translation'}
+                          {lang === 'ar'
+                            ? 'Arabic Translation (العربية)'
+                            : lang === 'ml'
+                            ? 'Malayalam Translation'
+                            : 'Hindi Translation'}
                         </div>
-                        <p className="mt-1 text-2xl font-extrabold text-emerald-950">
+                        <p
+                          dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                          className="mt-1 text-2xl font-extrabold text-emerald-950"
+                        >
                           {selectedSpan.translations[lang]}
                         </p>
                       </div>

@@ -72,7 +72,7 @@ class BillingController extends Controller
         $payment = Payment::create([
             'user_id' => $user->id,
             'amount_inr' => $plan->price_inr,
-            'currency' => 'INR',
+            'currency' => $plan->currency ?? 'QAR',
             'status' => 'created',
             'razorpay_order_id' => $orderId,
             'receipt_no' => $receiptNo,

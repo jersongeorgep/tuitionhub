@@ -405,7 +405,7 @@ class CurriculumController extends Controller
         $validated = $request->validate([
             'question' => ['required', 'string', 'min:2', 'max:400'],
             'paragraph_id' => ['nullable', 'integer'],
-            'language' => ['nullable', 'in:en,ml,hi,ta'],
+            'language' => ['nullable', 'in:en,ar,ml,hi,ta'],
         ]);
 
         $response = $this->tutor->answer(

@@ -162,7 +162,7 @@ class AdminContentController extends Controller
             'chapter_title' => ['required', 'string', 'max:180'],
             'raw_source_text' => ['required', 'string', 'min:30'],
             'source_filename' => ['nullable', 'string', 'max:160'],
-            'target_language' => ['nullable', 'in:ml,hi,en'],
+            'target_language' => ['nullable', 'in:ar,ml,hi,en'],
             'provider' => ['nullable', 'in:demo,gemini,openai'],
         ]);
 

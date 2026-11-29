@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     // Public endpoints
-    Route::get('/health', fn () => response()->json(['status' => 'ok', 'service' => 'School Tutoin SaaS API', 'version' => '1.0.0']));
+    Route::get('/health', fn () => response()->json(['status' => 'ok', 'service' => 'School Tutoin Qatar SaaS API', 'version' => '1.1.0', 'default_currency' => 'QAR']));
+    Route::get('/currencies', fn () => response()->json(['default' => 'QAR', 'currencies' => \App\Services\CurrencyService::all()]));
     Route::get('/plans', [BillingController::class, 'plans']);
     Route::get('/curriculum/catalog', [CurriculumController::class, 'catalog']);
 

@@ -154,23 +154,24 @@ export default function StudentStudioPage() {
           <div className="p-8">
             <h1 className="text-2xl font-extrabold text-slate-900">Student Learning Studio</h1>
             <p className="mt-2 text-sm text-slate-600">
-              Jump in as Aarav (Class 4 • St. Mary&apos;s School Seat) or Rohan (Free Explorer) to
-              experience interactive chapters, Malayalam/English word popups, and 3D flashcards.
+              Jump in as Yusuf Al-Thani (Year 4 • Doha Intl Academy Seat) or Omar Hassan (Free
+              Explorer) to explore Cambridge, IB &amp; Qatar MOEHE chapters with Arabic, English,
+              Malayalam &amp; Hindi audio popups.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
-                onClick={() => demoLogin('aarav.student@example.com')}
+                onClick={() => demoLogin('yusuf.student@example.qa')}
                 className="btn-tactile rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700"
               >
-                Enter as Aarav (School Seat)
+                Enter as Yusuf (Doha School Seat)
               </button>
               <button
                 type="button"
-                onClick={() => demoLogin('rohan.free@example.com')}
+                onClick={() => demoLogin('omar.free@example.qa')}
                 className="btn-tactile rounded-2xl border-2 border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50"
               >
-                Enter as Rohan (Free Tier)
+                Enter as Omar (Free Tier)
               </button>
             </div>
           </div>
@@ -339,9 +340,10 @@ export default function StudentStudioPage() {
               onChange={(e) => setSelectedGrade(e.target.value)}
               className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs"
             >
-              <option value="">All Classes</option>
-              <option value="Class 4">Class 4</option>
-              <option value="Class 8">Class 8</option>
+              <option value="">All Years / Grades</option>
+              <option value="Year 4">Year 4</option>
+              <option value="Grade 5">Grade 5</option>
+              <option value="Grade 8">Grade 8</option>
             </select>
           </div>
         </div>

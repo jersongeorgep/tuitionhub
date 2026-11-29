@@ -18,33 +18,33 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const DEMO_ACCOUNTS = [
   {
-    label: 'Student (School Seat)',
-    sub: 'Aarav • Class 4 • St. Mary\'s Kochi',
-    email: 'aarav.student@example.com',
+    label: 'Student (Doha School Seat)',
+    sub: 'Yusuf Al-Thani • Year 4 • Doha Intl Academy',
+    email: 'yusuf.student@example.qa',
     route: '/student',
   },
   {
-    label: 'Student (Free Tier)',
-    sub: 'Rohan • Preview + Upgrade Gate',
-    email: 'rohan.free@example.com',
+    label: 'Student (Free Explorer)',
+    sub: 'Omar Hassan • Preview + Upgrade Gate',
+    email: 'omar.free@example.qa',
     route: '/student',
   },
   {
-    label: 'Parent (2 Children)',
-    sub: 'Meera • Aarav & Diya Dashboard',
-    email: 'meera.parent@example.com',
+    label: 'Parent (2 Children in Doha)',
+    sub: 'Khalid Al-Thani • Yusuf & Maryam Portal',
+    email: 'khalid.parent@example.qa',
     route: '/parent',
   },
   {
-    label: 'School Principal (ERP)',
-    sub: 'Sr. Clara • St. Mary\'s Public School',
-    email: 'principal@stmarys.edu.in',
+    label: 'School Principal (Qatar ERP)',
+    sub: 'Dr. Fatima • Doha International Academy',
+    email: 'principal@dohaintl.edu.qa',
     route: '/school',
   },
   {
-    label: 'Platform Admin & AI Studio',
-    sub: 'Jerson • AI Pipeline & Review Queue',
-    email: 'admin@schooltutoin.app',
+    label: 'Qatar SaaS Super-Admin',
+    sub: 'Jerson • Multi-Currency & AI Control Plane',
+    email: 'admin@schooltutoin.qa',
     route: '/admin',
   },
 ];

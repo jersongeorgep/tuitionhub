@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useCurrency } from '@/context/CurrencyContext';
 import { apiFetch, ApiError, speakText } from '@/lib/api';
 import { ProgressRing } from '@/components/ProgressRing';
 import { SoundWave } from '@/components/SoundWave';
@@ -217,13 +218,14 @@ const SAMPLE_PRESETS = [
 ];
 
 const PLAN_RATES: Record<string, number> = {
-  school_starter: 50,
-  school_learning_plus: 220,
-  school_erp_complete: 450,
+  school_starter: 25,
+  school_learning_plus: 85,
+  school_erp_complete: 160,
 };
 
 export default function SaasAdminPanelPage() {
   const { user, loading: authLoading, demoLogin } = useAuth();
+  const { formatMoney, currency } = useCurrency();
   const [section, setSection] = useState<AdminSection>('overview');
   const [data, setData] = useState<SaasDashboard | null>(null);
   const [chapters, setChapters] = useState<ReviewChapter[]>([]);
@@ -264,7 +266,7 @@ export default function SaasAdminPanelPage() {
   // Add Forms
   const [newSchool, setNewSchool] = useState({
     name: '',
-    city: 'Thrissur',
+    city: 'Doha',
     plan_code: 'school_learning_plus',
     seat_quota: 200,
   });
@@ -394,11 +396,11 @@ export default function SaasAdminPanelPage() {
             </p>
             <button
               type="button"
-              onClick={() => demoLogin('admin@schooltutoin.app')}
+              onClick={() => demoLogin('admin@schooltutoin.qa')}
               className="btn-tactile mt-6 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-7 py-3.5 text-sm font-extrabold text-white shadow-lg hover:opacity-95"
             >
               <Cpu className="h-4 w-4" />
-              Sign in as Platform Super-Admin
+              Sign in as Qatar SaaS Super-Admin
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -829,13 +831,13 @@ export default function SaasAdminPanelPage() {
             {data && (
               <div className="border-t border-white/10 bg-white/5 p-4 text-xs">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Monthly Recurring Revenue
+                  Monthly Recurring Revenue ({currency.code})
                 </div>
                 <div className="mt-0.5 text-xl font-extrabold text-emerald-400">
-                  ₹{data.metrics.mrr_inr.toLocaleString('en-IN')}
+                  {formatMoney(data.metrics.mrr_inr)}
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  ARR: ₹{data.metrics.arr_inr.toLocaleString('en-IN')}/yr
+                  ARR: {formatMoney(data.metrics.arr_inr)}/yr
                 </div>
               </div>
             )}
@@ -878,9 +880,9 @@ export default function SaasAdminPanelPage() {
                   <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     {[
                       {
-                        label: 'Gross MRR',
-                        value: `₹${data.metrics.mrr_inr.toLocaleString('en-IN')}`,
-                        sub: `ARR ₹${data.metrics.arr_inr.toLocaleString('en-IN')}`,
+                        label: `Gross MRR (${currency.code})`,
+                        value: formatMoney(data.metrics.mrr_inr),
+                        sub: `ARR ${formatMoney(data.metrics.arr_inr)}`,
                         tone: 'from-indigo-600 to-violet-600 text-white',
                       },
                       {
@@ -936,7 +938,7 @@ export default function SaasAdminPanelPage() {
                                   B2B School Licenses ({schoolPct}%)
                                 </div>
                                 <div className="mt-1 text-2xl font-extrabold text-emerald-950">
-                                  ₹{data.metrics.school_mrr_inr.toLocaleString('en-IN')}/mo
+                                  {formatMoney(data.metrics.school_mrr_inr)}/mo
                                 </div>
                               </div>
                               <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
@@ -944,7 +946,7 @@ export default function SaasAdminPanelPage() {
                                   B2C Individual Plans ({indPct}%)
                                 </div>
                                 <div className="mt-1 text-2xl font-extrabold text-indigo-950">
-                                  ₹{data.metrics.individual_mrr_inr.toLocaleString('en-IN')}/mo
+                                  {formatMoney(data.metrics.individual_mrr_inr)}/mo
                                 </div>
                               </div>
                             </div>
@@ -1135,7 +1137,7 @@ export default function SaasAdminPanelPage() {
                                     {lic.plan?.name}
                                   </div>
                                   <div className="text-base font-extrabold text-slate-950">
-                                    ₹{lic.contract_amount_inr.toLocaleString('en-IN')}/yr
+                                    {formatMoney(lic.contract_amount_inr)}/yr
                                   </div>
                                   <div className="text-[11px] text-slate-500">
                                     {lic.seats_used}/{lic.seat_quota} seats
@@ -1236,9 +1238,9 @@ export default function SaasAdminPanelPage() {
                           }
                           className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold"
                         >
-                          <option value="school_starter">Starter (₹50/yr)</option>
-                          <option value="school_learning_plus">Learning Plus (₹220/yr)</option>
-                          <option value="school_erp_complete">ERP Complete (₹450/yr)</option>
+                          <option value="school_starter">Starter (QAR 25/yr)</option>
+                          <option value="school_learning_plus">Learning Plus (QAR 85/yr)</option>
+                          <option value="school_erp_complete">ERP Complete (QAR 160/yr)</option>
                         </select>
                         <input
                           type="number"
@@ -1252,13 +1254,12 @@ export default function SaasAdminPanelPage() {
                       </div>
                       <div className="rounded-2xl bg-indigo-50 px-4 py-3">
                         <div className="text-[11px] font-bold text-indigo-700">
-                          Annual Contract Estimate
+                          Annual Contract Estimate ({currency.code})
                         </div>
                         <div className="text-xl font-extrabold text-indigo-950">
-                          ₹
-                          {(
-                            (PLAN_RATES[newSchool.plan_code] ?? 220) * newSchool.seat_quota
-                          ).toLocaleString('en-IN')}
+                          {formatMoney(
+                            (PLAN_RATES[newSchool.plan_code] ?? 85) * newSchool.seat_quota
+                          )}
                           /yr
                         </div>
                       </div>
@@ -1468,10 +1469,10 @@ export default function SaasAdminPanelPage() {
                           <div className="mt-2 text-lg font-extrabold text-slate-950">{p.name}</div>
                           <div className="font-mono text-[11px] text-slate-400">{p.code}</div>
                           <div className="mt-3 text-2xl font-extrabold text-slate-950">
-                            ₹{p.price_inr.toLocaleString('en-IN')}
+                            {formatMoney(p.price_inr)}
                             <span className="text-xs font-medium text-slate-500">
                               {p.audience === 'school'
-                                ? ` (₹${p.per_student_annual_inr ?? 0}/student/yr)`
+                                ? ` (${formatMoney(p.per_student_annual_inr ?? 0)}/student/yr)`
                                 : `/${p.billing_cycle}`}
                             </span>
                           </div>
@@ -1627,7 +1628,7 @@ export default function SaasAdminPanelPage() {
                               </td>
                               <td className="py-3 text-slate-600">{s.payer?.email}</td>
                               <td className="py-3 font-bold text-indigo-700">
-                                {s.plan?.name} (₹{s.plan?.price_inr})
+                                {s.plan?.name} ({formatMoney(s.plan?.price_inr ?? 0)})
                               </td>
                               <td className="py-3">
                                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800">
@@ -1648,7 +1649,7 @@ export default function SaasAdminPanelPage() {
                     <div className="flex items-center justify-between">
                       <h2 className="text-base font-extrabold text-slate-900">Payment Ledger</h2>
                       <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                        Total Collected: ₹{data.metrics.payments_collected_inr.toLocaleString('en-IN')}
+                        Total Collected: {formatMoney(data.metrics.payments_collected_inr)}
                       </span>
                     </div>
                     <div className="mt-4 overflow-x-auto">
@@ -1673,7 +1674,7 @@ export default function SaasAdminPanelPage() {
                                 {pay.razorpay_order_id || '—'}
                               </td>
                               <td className="py-3 font-extrabold text-slate-950">
-                                ₹{pay.amount_inr.toLocaleString('en-IN')}
+                                {formatMoney(pay.amount_inr)}
                               </td>
                               <td className="py-3">
                                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800">
