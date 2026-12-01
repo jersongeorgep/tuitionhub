@@ -34,6 +34,7 @@ coverage/
 # Runtime AI Generated Media & Uploaded PDFs
 school-tutoin-saas/api/public/generated-covers/
 school-tutoin-saas/api/public/uploaded-pdfs/
+school-tutoin-saas/api/public/erp/
 
 # OS & IDE files
 .DS_Store

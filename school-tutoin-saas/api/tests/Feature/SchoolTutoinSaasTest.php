@@ -289,4 +289,30 @@ class SchoolTutoinSaasTest extends TestCase
         $this->assertNotEmpty($res->json('chapter.cover_image_url'));
         $this->assertNotEmpty($res->json('chapter.cartoon_video_scenes'));
     }
+
+    public function test_ai_studio_auto_resolves_textbook_from_syllabus_publication_and_class(): void
+    {
+        $admin = User::where('email', 'admin@schooltutoin.qa')->firstOrFail();
+        $board = \App\Models\Board::firstOrFail();
+        $publisher = \App\Models\Publisher::firstOrFail();
+
+        Sanctum::actingAs($admin);
+
+        $res = $this->post('/api/v1/admin/ai-jobs', [
+            'board_id' => $board->id,
+            'publisher_id' => $publisher->id,
+            'grade_level' => 'Grade 7',
+            'subject' => 'Geography',
+            'chapter_title' => 'Arabian Gulf Coastal Ecosystems',
+            'target_language' => 'ar',
+            'provider' => 'demo',
+            'raw_source_text' => 'The Arabian Gulf has rich marine habitats that protect coral reefs and coastal mangrove forests around Qatar.',
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $res->assertJsonPath('pipeline_summary.board_name', $board->name)
+            ->assertJsonPath('pipeline_summary.publisher_name', $publisher->name)
+            ->assertJsonPath('pipeline_summary.grade_level', 'Grade 7')
+            ->assertJsonPath('pipeline_summary.subject', 'Geography')
+            ->assertJsonPath('chapter.review_status', 'in_review');
+    }
 }

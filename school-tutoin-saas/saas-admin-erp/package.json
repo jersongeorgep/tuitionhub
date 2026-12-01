@@ -1,0 +1,24 @@
+{
+  "name": "school-tutoin-saas-admin-erp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --host 127.0.0.1",
+    "build": "vite build",
+    "build:laravel": "vite build --base=/erp/ --outDir=../api/public/erp --emptyOutDir",
+    "preview": "vite preview --port 5173"
+  },
+  "dependencies": {
+    "lucide-vue-next": "^0.511.0",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@vitejs/plugin-vue": "^5.2.3",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0",
+    "vue-tsc": "^2.2.8"
+  }
+}

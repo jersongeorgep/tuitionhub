@@ -10,7 +10,7 @@ use Smalot\PdfParser\Parser;
 
 class PdfTextExtractorService
 {
-    public const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'];
+    public const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg', 'tif', 'tiff'];
 
     public const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'rtf'];
 

@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AiGenerationJob;
 use App\Models\AuditLog;
+use App\Models\Board;
 use App\Models\Chapter;
 use App\Models\ContentReview;
 use App\Models\Plan;
+use App\Models\Publisher;
 use App\Models\School;
 use App\Models\SchoolLicense;
 use App\Models\Subscription;
+use App\Models\Textbook;
 use App\Models\TextbookVersion;
 use App\Models\User;
 use App\Models\WordSpan;
@@ -161,10 +164,15 @@ class AdminContentController extends Controller
     {
         $this->authorizeReviewer($request);
 
-        $allowedMimes = 'pdf,txt,md,csv,rtf,jpg,jpeg,png,webp,gif,bmp';
+        $allowedMimes = 'pdf,txt,md,csv,rtf,jpg,jpeg,jfif,png,webp,gif,bmp,svg';
 
         $validated = $request->validate([
-            'textbook_version_id' => ['required', 'exists:textbook_versions,id'],
+            'textbook_version_id' => ['nullable', 'exists:textbook_versions,id'],
+            'board_id' => ['required_without:textbook_version_id', 'nullable', 'exists:boards,id'],
+            'publisher_id' => ['required_without:textbook_version_id', 'nullable', 'exists:publishers,id'],
+            'grade_level' => ['required_without:textbook_version_id', 'nullable', 'string', 'max:48'],
+            'subject' => ['nullable', 'string', 'max:64'],
+            'textbook_title' => ['nullable', 'string', 'max:180'],
             'chapter_title' => ['required', 'string', 'max:180'],
             'pdf_file' => ['nullable', 'file', "mimes:{$allowedMimes}", 'max:20480'],
             'source_file' => ['nullable', 'file', "mimes:{$allowedMimes}", 'max:20480'],
@@ -175,6 +183,54 @@ class AdminContentController extends Controller
             'target_language' => ['nullable', 'in:ar,ml,hi,en'],
             'provider' => ['nullable', 'in:demo,gemini,openai'],
         ]);
+
+        // Resolve TextbookVersion: use explicit ID or find/auto-create from Syllabus (Board) + Publication + Class + Subject
+        if (! empty($validated['textbook_version_id'])) {
+            $version = TextbookVersion::with(['textbook.board', 'textbook.publisher'])
+                ->findOrFail($validated['textbook_version_id']);
+        } else {
+            $board = Board::findOrFail($validated['board_id']);
+            $publisher = Publisher::findOrFail($validated['publisher_id']);
+            $gradeLevel = trim((string) $validated['grade_level']);
+            $subject = trim((string) ($validated['subject'] ?? 'English')) ?: 'English';
+
+            $textbook = Textbook::where('board_id', $board->id)
+                ->where('publisher_id', $publisher->id)
+                ->where('grade_level', $gradeLevel)
+                ->where('subject', $subject)
+                ->first();
+
+            if (! $textbook) {
+                $num = (int) preg_replace('/[^0-9]/', '', $gradeLevel);
+                $gradeBand = $num >= 9 ? 'secondary' : ($num >= 6 ? 'middle' : 'primary');
+                $title = trim((string) ($validated['textbook_title'] ?? ''))
+                    ?: "{$board->name} {$subject} — {$gradeLevel}";
+
+                $textbook = Textbook::create([
+                    'board_id' => $board->id,
+                    'publisher_id' => $publisher->id,
+                    'title' => $title,
+                    'syllabus_name' => $board->name,
+                    'grade_level' => $gradeLevel,
+                    'grade_band' => $gradeBand,
+                    'subject' => $subject,
+                    'language' => 'English',
+                    'cover_theme' => 'indigo',
+                    'is_free_sample' => false,
+                ]);
+            }
+
+            $version = $textbook->versions()->latest('version_number')->first();
+            if (! $version) {
+                $version = TextbookVersion::create([
+                    'textbook_id' => $textbook->id,
+                    'version_number' => 1,
+                    'version_hash' => hash('sha256', $textbook->id.'|v1|'.now()->timestamp),
+                    'status' => 'draft',
+                ]);
+            }
+            $version->load(['textbook.board', 'textbook.publisher']);
+        }
 
         $provider = $validated['provider'] ?? 'demo';
         $pastedText = trim((string) ($validated['raw_source_text'] ?? ''));
@@ -233,7 +289,7 @@ class AdminContentController extends Controller
             $kindLabel = $sourceType === 'image'
                 ? 'textbook page image(s)'
                 : 'scanned textbook PDF';
-            $rawText = "Chapter: {$validated['chapter_title']}.\n\nThis chapter was imported from uploaded {$kindLabel} ({$sourceFilename}, {$totalPages} page(s)). Students can explore key concepts, contextual meanings, structured revision notes, audio narration, and cartoon explainer scenes while teachers refine exact wording in the Review Queue before publishing.";
+            $rawText = "Chapter: {$validated['chapter_title']}.\n\nThis chapter was imported from uploaded {$kindLabel} ({$sourceFilename}, {$totalPages} page(s)) for {$version->textbook?->grade_level} ({$version->textbook?->board?->name} / {$version->textbook?->publisher?->name}). Students can explore key concepts, contextual meanings, structured revision notes, audio narration, and cartoon explainer scenes while teachers refine exact wording in the Review Queue before publishing.";
         } else {
             $rawText = '';
         }
@@ -245,7 +301,7 @@ class AdminContentController extends Controller
         }
 
         $job = AiGenerationJob::create([
-            'textbook_version_id' => $validated['textbook_version_id'],
+            'textbook_version_id' => $version->id,
             'submitted_by_user_id' => $request->user()->id,
             'chapter_title' => $validated['chapter_title'],
             'source_filename' => $sourceFilename,
@@ -260,10 +316,30 @@ class AdminContentController extends Controller
         ]);
 
         $chapter = $this->pipeline->runJob($job);
+        $chapter->load(['textbookVersion.textbook.board', 'textbookVersion.textbook.publisher', 'paragraphs.wordSpans', 'questions']);
+
+        $wordsMapped = $chapter->paragraphs->sum(fn ($p) => $p->wordSpans->count());
 
         return response()->json([
             'job' => $job->fresh(),
             'chapter' => $chapter,
+            'pipeline_summary' => [
+                'board_name' => $version->textbook?->board?->name,
+                'publisher_name' => $version->textbook?->publisher?->name,
+                'grade_level' => $version->textbook?->grade_level,
+                'subject' => $version->textbook?->subject,
+                'textbook_title' => $version->textbook?->title,
+                'source_type' => $sourceType,
+                'files_processed' => count($uploadedFiles),
+                'extracted_characters' => mb_strlen($rawText),
+                'paragraphs_count' => $chapter->paragraphs->count(),
+                'words_mapped' => $wordsMapped,
+                'questions_count' => $chapter->questions->count(),
+                'cartoon_scenes_count' => count($chapter->cartoon_video_scenes ?? []),
+                'audio_tracks_count' => count($chapter->audio_lesson['tracks'] ?? []),
+                'cover_image_url' => $chapter->cover_image_url,
+                'source_pdf_path' => $chapter->source_pdf_path,
+            ],
         ], 201);
     }
 

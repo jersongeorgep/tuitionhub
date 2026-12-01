@@ -915,15 +915,25 @@ export default function SaasAdminPanelPage() {
             </nav>
 
             {data && (
-              <div className="border-t border-white/10 bg-white/5 p-4 text-xs">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Monthly Recurring Revenue ({currency.code})
-                </div>
-                <div className="mt-0.5 text-xl font-extrabold text-emerald-400">
-                  {formatMoney(data.metrics.mrr_inr)}
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  ARR: {formatMoney(data.metrics.arr_inr)}/yr
+              <div className="border-t border-white/10 bg-white/5 p-4 text-xs space-y-3">
+                <a
+                  href="http://localhost:5173"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-emerald-400"
+                >
+                  🚀 Open Vue 3 ERP Admin ↗
+                </a>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Monthly Recurring Revenue ({currency.code})
+                  </div>
+                  <div className="mt-0.5 text-xl font-extrabold text-emerald-400">
+                    {formatMoney(data.metrics.mrr_inr)}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    ARR: {formatMoney(data.metrics.arr_inr)}/yr
+                  </div>
                 </div>
               </div>
             )}

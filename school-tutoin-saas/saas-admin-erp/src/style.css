@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+:root {
+  --erp-bg: #f1f5f9;
+  --erp-surface: #ffffff;
+  --erp-surface-muted: #f8fafc;
+  --erp-border: #e2e8f0;
+  --erp-text: #0f172a;
+  --erp-muted: #64748b;
+  --erp-sidebar-bg: #0b1120;
+  --erp-sidebar-card: rgba(255, 255, 255, 0.06);
+  --erp-sidebar-text: #e2e8f0;
+  --erp-accent: #4f46e5;
+  --erp-accent-strong: #4338ca;
+  --erp-accent-soft: #eef2ff;
+  --erp-accent-text: #3730a3;
+}
+
+[data-theme="doha-emerald"] {
+  --erp-bg: #f0fdfa;
+  --erp-surface: #ffffff;
+  --erp-surface-muted: #f0fdf9;
+  --erp-border: #ccfbf1;
+  --erp-text: #064e3b;
+  --erp-muted: #475569;
+  --erp-sidebar-bg: #042f2e;
+  --erp-sidebar-card: rgba(255, 255, 255, 0.08);
+  --erp-sidebar-text: #d1fae5;
+  --erp-accent: #059669;
+  --erp-accent-strong: #047857;
+  --erp-accent-soft: #ecfdf5;
+  --erp-accent-text: #065f46;
+}
+
+[data-theme="qatar-maroon"] {
+  --erp-bg: #faf5f7;
+  --erp-surface: #ffffff;
+  --erp-surface-muted: #fdf2f6;
+  --erp-border: #f3d5e0;
+  --erp-text: #2a0a18;
+  --erp-muted: #6b4b58;
+  --erp-sidebar-bg: #3b0720;
+  --erp-sidebar-card: rgba(255, 255, 255, 0.08);
+  --erp-sidebar-text: #fce7f3;
+  --erp-accent: #8a1538;
+  --erp-accent-strong: #6e0f2b;
+  --erp-accent-soft: #fdf2f8;
+  --erp-accent-text: #831843;
+}
+
+[data-theme="dark-obsidian"] {
+  --erp-bg: #090d16;
+  --erp-surface: #111827;
+  --erp-surface-muted: #1e293b;
+  --erp-border: #1f2937;
+  --erp-text: #f8fafc;
+  --erp-muted: #94a3b8;
+  --erp-sidebar-bg: #05080f;
+  --erp-sidebar-card: rgba(255, 255, 255, 0.05);
+  --erp-sidebar-text: #cbd5e1;
+  --erp-accent: #6366f1;
+  --erp-accent-strong: #4f46e5;
+  --erp-accent-soft: rgba(99, 102, 241, 0.16);
+  --erp-accent-text: #c7d2fe;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background-color: var(--erp-bg);
+  color: var(--erp-text);
+}
+
+.erp-surface {
+  background-color: var(--erp-surface);
+  border-color: var(--erp-border);
+  color: var(--erp-text);
+}
+
+.erp-surface-muted {
+  background-color: var(--erp-surface-muted);
+  border-color: var(--erp-border);
+}
+
+.erp-sidebar {
+  background-color: var(--erp-sidebar-bg);
+  color: var(--erp-sidebar-text);
+}
+
+.erp-btn-primary {
+  background-color: var(--erp-accent);
+  color: #ffffff;
+  transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.erp-btn-primary:hover {
+  background-color: var(--erp-accent-strong);
+  transform: translateY(-1px);
+}
+
+.erp-btn-primary:active {
+  transform: translateY(0);
+}
+
+.erp-input {
+  background-color: var(--erp-surface);
+  border: 1.5px solid var(--erp-border);
+  color: var(--erp-text);
+}
+
+.erp-input:focus {
+  outline: none;
+  border-color: var(--erp-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--erp-accent) 18%, transparent);
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.2s ease-in-out infinite;
+}
