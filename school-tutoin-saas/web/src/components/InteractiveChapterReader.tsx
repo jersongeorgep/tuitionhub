@@ -11,10 +11,14 @@ import {
   ClipboardList,
   Download,
   FileText,
+  Film,
   Gamepad2,
   Headphones,
   Layers,
   Lightbulb,
+  NotebookPen,
+  Pause,
+  Play,
   Printer,
   RotateCcw,
   Send,
@@ -24,8 +28,9 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { apiFetch, speakText, stopSpeaking } from '@/lib/api';
+import { apiAssetUrl, apiFetch, speakText, stopSpeaking } from '@/lib/api';
 import { SoundWave } from '@/components/SoundWave';
+import { CartoonVideoPlayer } from '@/components/CartoonVideoPlayer';
 import type { ChapterDetail, Paragraph, WordSpan } from '@/lib/types';
 
 interface Props {
@@ -51,6 +56,8 @@ interface TutorMessage {
 }
 
 function getChapterBanner(chapter: ChapterDetail): string {
+  const aiCover = apiAssetUrl(chapter.cover_image_url);
+  if (aiCover) return aiCover;
   const title = `${chapter.title} ${chapter.textbook?.subject ?? ''}`.toLowerCase();
   if (title.includes('photosynthesis') || title.includes('science')) {
     return '/images/chapter-photosynthesis.jpg';
@@ -89,8 +96,10 @@ function getWordVisual(lemma: string): { emoji: string; label: string; bg: strin
 
 export function InteractiveChapterReader({ chapter }: Props) {
   const [activeTab, setActiveTab] = useState<
-    'reader' | 'tutor' | 'practice' | 'flashcards' | 'worksheet'
+    'reader' | 'cartoon' | 'audio' | 'notes' | 'tutor' | 'practice' | 'flashcards' | 'worksheet'
   >('reader');
+  const [activeAudioTrackIdx, setActiveAudioTrackIdx] = useState<number | null>(null);
+  const [audioRate, setAudioRate] = useState<number>(1.0);
   const [practiceMode, setPracticeMode] = useState<'quiz' | 'listening' | 'match' | 'blitz'>(
     'quiz'
   );
@@ -511,25 +520,30 @@ export function InteractiveChapterReader({ chapter }: Props) {
             {(
               [
                 ['reader', 'Interactive Reader', BookOpen],
+                ['cartoon', 'Cartoon Video', Film],
+                ['audio', 'Audio Lesson', Headphones],
+                ['notes', 'Study Notes', NotebookPen],
                 ['tutor', 'AI Study Buddy', Bot],
-                ['practice', 'Practice & Games (4 Modes)', Gamepad2],
+                ['practice', 'Practice & Games', Gamepad2],
                 ['flashcards', `3D Flashcards (${chapter.flashcards.length})`, Layers],
-                ['worksheet', 'Printable Worksheet', FileText],
+                ['worksheet', 'Worksheet', FileText],
               ] as const
             ).map(([id, label, Icon]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`btn-tactile inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold transition sm:text-sm ${
+                className={`btn-tactile inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-extrabold transition ${
                   activeTab === id
-                    ? id === 'tutor'
+                    ? id === 'cartoon'
+                      ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-md'
+                      : id === 'tutor'
                       ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md'
                       : 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-3.5 w-3.5" />
                 {label}
               </button>
             ))}
@@ -797,6 +811,214 @@ export function InteractiveChapterReader({ chapter }: Props) {
               </div>
             )}
           </aside>
+        </div>
+      )}
+
+      {/* TAB: CARTOON EXPLAINER VIDEO */}
+      {activeTab === 'cartoon' && (
+        <CartoonVideoPlayer
+          title={chapter.title}
+          scenes={chapter.cartoon_video_scenes ?? []}
+        />
+      )}
+
+      {/* TAB: SYNCHRONIZED AUDIO LESSON STUDIO */}
+      {activeTab === 'audio' && (
+        <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-gradient-to-r from-indigo-700 via-violet-700 to-emerald-600 p-6 text-white">
+            <div>
+              <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider backdrop-blur-md">
+                🎧 Full Chapter Audio Studio
+              </span>
+              <h2 className="mt-2 text-2xl font-extrabold">{chapter.title}</h2>
+              <p className="mt-1 text-xs text-indigo-100">
+                {chapter.audio_lesson?.tracks.length ?? 0} narrated tracks • Approx.{' '}
+                {Math.max(1, Math.round((chapter.audio_lesson?.total_duration_sec ?? 45) / 60))} min
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {([0.75, 1.0, 1.25] as const).map((spd) => (
+                <button
+                  key={spd}
+                  type="button"
+                  onClick={() => setAudioRate(spd)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                    audioRate === spd ? 'bg-amber-400 text-slate-950' : 'bg-white/15 text-white'
+                  }`}
+                >
+                  {spd}x
+                </button>
+              ))}
+              {activeAudioTrackIdx !== null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopSpeaking();
+                    setActiveAudioTrackIdx(null);
+                  }}
+                  className="rounded-xl bg-rose-500 px-3.5 py-1.5 text-xs font-extrabold text-white"
+                >
+                  Stop Audio
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {(chapter.audio_lesson?.tracks ?? []).map((track, idx) => {
+              const isPlaying = activeAudioTrackIdx === idx;
+              return (
+                <div
+                  key={track.id}
+                  className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 p-4 transition ${
+                    isPlaying
+                      ? 'border-indigo-500 bg-indigo-50/70 shadow-sm'
+                      : 'border-slate-100 bg-slate-50/60 hover:border-indigo-200'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5 max-w-2xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isPlaying) {
+                          stopSpeaking();
+                          setActiveAudioTrackIdx(null);
+                        } else {
+                          setActiveAudioTrackIdx(idx);
+                          speakText(track.script, audioRate);
+                        }
+                      }}
+                      className={`btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm ${
+                        isPlaying ? 'bg-rose-600' : 'bg-indigo-600 hover:bg-indigo-700'
+                      }`}
+                    >
+                      {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                    </button>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900">{track.title}</span>
+                        {isPlaying && <SoundWave active color="bg-indigo-600" />}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">{track.script}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-white px-3 py-1 font-mono text-xs font-bold text-slate-500 shadow-xs">
+                    ~{track.duration_sec}s
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: AI REVISION STUDY NOTES */}
+      {activeTab === 'notes' && (
+        <div className="space-y-6">
+          <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-extrabold text-emerald-800">
+                  📝 AI-Structured Revision Notes
+                </span>
+                <h2 className="mt-2 text-2xl font-extrabold text-slate-900">
+                  {chapter.title} — Study Guide
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-tactile inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white"
+              >
+                <Printer className="h-4 w-4" />
+                Print Notes
+              </button>
+            </div>
+
+            {chapter.revision_notes ? (
+              <div className="mt-6 space-y-6">
+                <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 text-sm font-medium leading-relaxed text-indigo-950">
+                  {chapter.revision_notes.quick_summary}
+                </div>
+
+                {/* Key Takeaways */}
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">Chapter Key Points</h3>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    {chapter.revision_notes.key_points.map((kp) => (
+                      <div
+                        key={kp.point_number}
+                        className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                      >
+                        <div className="flex justify-between text-xs font-extrabold text-indigo-600">
+                          <span>
+                            {kp.point_number}. {kp.heading}
+                          </span>
+                          <span className="text-slate-400">Page {kp.page}</span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-700">{kp.note}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Key Definitions & Multilingual Glossary */}
+                {chapter.revision_notes.definitions_and_formulas.length > 0 && (
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      Important Definitions &amp; Multilingual Glossary
+                    </h3>
+                    <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3">Term</th>
+                            <th className="px-4 py-3">Meaning</th>
+                            <th className="px-4 py-3">Arabic (العربية)</th>
+                            <th className="px-4 py-3">Malayalam</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {chapter.revision_notes.definitions_and_formulas.map((def, i) => (
+                            <tr key={i}>
+                              <td className="px-4 py-3 font-extrabold text-slate-950">
+                                {def.term}{' '}
+                                <span className="font-mono font-normal text-slate-400">
+                                  {def.ipa}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-slate-700">{def.definition}</td>
+                              <td dir="rtl" className="px-4 py-3 font-bold text-emerald-800">
+                                {def.arabic || '—'}
+                              </td>
+                              <td className="px-4 py-3 font-bold text-indigo-800">
+                                {def.malayalam || '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* Exam Tips */}
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
+                  <h3 className="text-sm font-extrabold text-amber-950">Exam &amp; Revision Tips</h3>
+                  <ul className="mt-2 space-y-1.5 text-xs text-amber-900">
+                    {chapter.revision_notes.exam_tips.map((tip, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        <span>{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-slate-500">Notes are being prepared for this chapter.</p>
+            )}
+          </div>
         </div>
       )}
 

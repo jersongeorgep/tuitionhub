@@ -31,6 +31,10 @@ storage/logs/*
 .phpunit.result.cache
 coverage/
 
+# Runtime AI Generated Media & Uploaded PDFs
+school-tutoin-saas/api/public/generated-covers/
+school-tutoin-saas/api/public/uploaded-pdfs/
+
 # OS & IDE files
 .DS_Store
 Thumbs.db

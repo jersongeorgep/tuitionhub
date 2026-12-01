@@ -29,6 +29,7 @@ use App\Models\TextbookVersion;
 use App\Models\User;
 use App\Models\VocabularyNotebook;
 use App\Models\WordSpan;
+use App\Services\ChapterMediaGeneratorService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -1020,6 +1021,38 @@ class DatabaseSeeder extends Seeder
             ['chapter_id' => $ch1->id, 'decision' => 'published'],
             ['reviewer_user_id' => $teacher->id, 'notes' => 'Approved for Cambridge Year 4 launch in Doha.', 'created_at' => now()->subDays(18)]
         );
+
+        // Populate AI Cover Images, Revision Notes, Audio Lessons & Cartoon Video Storyboards for all seeded chapters
+        $mediaGen = app(ChapterMediaGeneratorService::class);
+        foreach (Chapter::with(['textbookVersion.textbook', 'paragraphs.wordSpans'])->get() as $seededChapter) {
+            $tb = $seededChapter->textbookVersion?->textbook;
+            $pList = $seededChapter->paragraphs->map(fn ($p) => [
+                'heading' => $p->heading,
+                'page_number' => $p->page_number,
+                'body_text' => $p->body_text,
+                'simple_explanation' => $p->simple_explanation,
+                'word_spans' => $p->wordSpans->map(fn ($w) => [
+                    'surface_word' => $w->surface_word,
+                    'ipa_phonetic' => $w->ipa_phonetic,
+                    'meaning_en' => $w->meaning_en,
+                    'translations' => $w->translations ?? [],
+                ])->all(),
+            ])->all();
+
+            $topWords = collect($pList)->flatMap(fn ($p) => $p['word_spans'])->take(6)->values()->all();
+
+            $seededChapter->update([
+                'cover_image_url' => $seededChapter->cover_image_url ?: $mediaGen->generateCoverImage(
+                    $seededChapter->title,
+                    $tb?->subject ?? 'English',
+                    $tb?->grade_level ?? 'Year 4',
+                    $pList[0]['body_text'] ?? ''
+                ),
+                'revision_notes' => $mediaGen->generateRevisionNotes($seededChapter->title, $pList, $topWords),
+                'audio_lesson' => $mediaGen->generateAudioLesson($seededChapter->title, $pList, $seededChapter->summary ?? $seededChapter->title),
+                'cartoon_video_scenes' => $mediaGen->generateCartoonVideo($seededChapter->title, $pList, $topWords, $tb?->subject ?? 'English'),
+            ]);
+        }
 
         AuditLog::record('seed.qatar_region_completed', $platformAdmin->id, $dohaIntl->id, School::class, $dohaIntl->id, ['region' => 'Qatar', 'currency' => 'QAR']);
     }

@@ -75,6 +75,48 @@ export interface Question {
   order_index: number;
 }
 
+export interface RevisionNotes {
+  quick_summary: string;
+  key_points: Array<{ point_number: number; heading: string; note: string; page: number }>;
+  definitions_and_formulas: Array<{
+    term: string;
+    ipa?: string;
+    definition: string;
+    arabic?: string;
+    malayalam?: string;
+  }>;
+  concept_map?: Array<{ node: string; relation: string; detail: string }>;
+  exam_tips: string[];
+}
+
+export interface AudioLessonTrack {
+  id: string;
+  title: string;
+  speaker: string;
+  duration_sec: number;
+  script: string;
+  simple_recap?: string | null;
+}
+
+export interface AudioLesson {
+  total_duration_sec: number;
+  language: string;
+  tracks: AudioLessonTrack[];
+}
+
+export interface CartoonVideoScene {
+  scene_number: number;
+  title: string;
+  backdrop: string;
+  character_name: string;
+  character_type: string;
+  dialogue_bubble: string;
+  narration: string;
+  key_word?: string | null;
+  key_word_meaning?: string | null;
+  duration_sec: number;
+}
+
 export interface ChapterDetail {
   id: number;
   chapter_number: number;
@@ -82,13 +124,18 @@ export interface ChapterDetail {
   summary: string | null;
   learning_objectives: string[];
   key_concepts: string[];
+  revision_notes?: RevisionNotes | null;
   slide_outline: Array<{ slide: number; title: string; bullets: string[] }>;
   worksheet_items: Array<{ type: string; instruction: string; words?: string[] }>;
   flashcards: Array<{ front: string; back: string }>;
+  audio_lesson?: AudioLesson | null;
+  cartoon_video_scenes?: CartoonVideoScene[];
   estimated_minutes: number;
   is_free_preview: boolean;
   review_status: string;
   source_reference: string | null;
+  source_pdf_path?: string | null;
+  cover_image_url?: string | null;
   version_hash: string;
   textbook?: {
     id: number;

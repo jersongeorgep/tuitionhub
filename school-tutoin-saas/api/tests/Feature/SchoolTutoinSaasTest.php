@@ -8,6 +8,7 @@ use App\Models\TextbookVersion;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -110,6 +111,10 @@ class SchoolTutoinSaasTest extends TestCase
 
         $chapterId = $res->json('chapter.id');
         $this->assertEquals('in_review', $res->json('chapter.review_status'));
+        $this->assertNotEmpty($res->json('chapter.cover_image_url'));
+        $this->assertNotEmpty($res->json('chapter.revision_notes.key_points'));
+        $this->assertNotEmpty($res->json('chapter.audio_lesson.tracks'));
+        $this->assertNotEmpty($res->json('chapter.cartoon_video_scenes'));
 
         $spans = collect($res->json('chapter.paragraphs.0.word_spans'));
         $bankSpan = $spans->firstWhere('lemma', 'bank');
@@ -219,5 +224,41 @@ class SchoolTutoinSaasTest extends TestCase
         $pid = $pRes->json('plan.id');
         $this->patchJson("/api/v1/admin/saas/plans/{$pid}", ['price_inr' => 89])->assertOk();
         $this->deleteJson("/api/v1/admin/saas/plans/{$pid}")->assertOk();
+    }
+
+    public function test_chapterwise_pdf_file_upload_generates_cover_notes_audio_and_cartoon_video(): void
+    {
+        $admin = User::where('email', 'admin@schooltutoin.qa')->firstOrFail();
+        $version = TextbookVersion::firstOrFail();
+
+        Sanctum::actingAs($admin);
+
+        $sampleText = "Sunlight gives green leaves energy to make food during photosynthesis.\n\nRoots absorb fresh water from the soil and release clean oxygen into the air.";
+        $fakeFile = UploadedFile::fake()->createWithContent('chapter-photosynthesis.txt', $sampleText);
+
+        $res = $this->post('/api/v1/admin/ai-jobs', [
+            'textbook_version_id' => $version->id,
+            'chapter_title' => 'Desert Plants & Photosynthesis',
+            'target_language' => 'ar',
+            'provider' => 'demo',
+            'pdf_file' => $fakeFile,
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $res->assertJsonPath('chapter.review_status', 'in_review')
+            ->assertJsonStructure([
+                'chapter' => [
+                    'id',
+                    'source_pdf_path',
+                    'cover_image_url',
+                    'revision_notes' => ['quick_summary', 'key_points', 'definitions_and_formulas', 'concept_map', 'exam_tips'],
+                    'audio_lesson' => ['total_duration_sec', 'language', 'tracks'],
+                    'cartoon_video_scenes',
+                    'paragraphs',
+                ],
+            ]);
+
+        $coverPath = public_path(ltrim((string) $res->json('chapter.cover_image_url'), '/'));
+        $this->assertFileExists($coverPath);
+        $this->assertGreaterThanOrEqual(2, count($res->json('chapter.cartoon_video_scenes')));
     }
 }

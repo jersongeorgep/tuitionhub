@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  UploadCloud,
   UserCheck,
   Users,
   Volume2,
@@ -29,11 +30,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCurrency } from '@/context/CurrencyContext';
-import { apiFetch, ApiError, speakText } from '@/lib/api';
+import { apiAssetUrl, apiFetch, ApiError, apiUpload, speakText } from '@/lib/api';
 import { ProgressRing } from '@/components/ProgressRing';
 import { SoundWave } from '@/components/SoundWave';
 import { AdminModal } from '@/components/AdminModal';
-import type { WordSpan } from '@/lib/types';
+import { CartoonVideoPlayer } from '@/components/CartoonVideoPlayer';
+import type { AudioLesson, CartoonVideoScene, RevisionNotes, WordSpan } from '@/lib/types';
 
 type AdminSection =
   | 'overview'
@@ -194,6 +196,11 @@ interface ReviewChapter {
   is_free_preview?: boolean;
   review_status: string;
   source_reference: string | null;
+  source_pdf_path?: string | null;
+  cover_image_url?: string | null;
+  revision_notes?: RevisionNotes | null;
+  audio_lesson?: AudioLesson | null;
+  cartoon_video_scenes?: CartoonVideoScene[];
   textbook_version?: { textbook?: { title: string; grade_level: string } };
   paragraphs: Array<{ id: number; body_text: string; word_spans: WordSpan[] }>;
   questions: Array<{ id: number; prompt: string; correct_answer: string }>;
@@ -314,6 +321,7 @@ export default function SaasAdminPanelPage() {
 
   // AI Studio & Review Queue
   const [aiTab, setAiTab] = useState<'generate' | 'review'>('generate');
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [aiForm, setAiForm] = useState({
     textbook_version_id: '',
     chapter_title: SAMPLE_PRESETS[0].title,
@@ -667,16 +675,36 @@ export default function SaasAdminPanelPage() {
     e.preventDefault();
     setGenerating(true);
     try {
-      const res = await apiFetch<{ chapter: { title: string } }>('/admin/ai-jobs', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...aiForm,
-          textbook_version_id: Number(aiForm.textbook_version_id),
-        }),
-      });
-      notify(`AI Pipeline generated "${res.chapter.title}" — ready in Review Queue!`);
+      let res: { chapter: { title: string } };
+      if (pdfFile) {
+        const fd = new FormData();
+        fd.append('textbook_version_id', String(aiForm.textbook_version_id));
+        fd.append('chapter_title', aiForm.chapter_title);
+        fd.append('provider', aiForm.provider);
+        fd.append('target_language', 'ar');
+        fd.append('pdf_file', pdfFile);
+        if (aiForm.raw_source_text.trim()) {
+          fd.append('raw_source_text', aiForm.raw_source_text);
+        }
+        res = await apiUpload<{ chapter: { title: string } }>('/admin/ai-jobs', fd);
+      } else {
+        res = await apiFetch<{ chapter: { title: string } }>('/admin/ai-jobs', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...aiForm,
+            textbook_version_id: Number(aiForm.textbook_version_id),
+            target_language: 'ar',
+          }),
+        });
+      }
+      setPdfFile(null);
+      notify(
+        `AI Pipeline generated "${res.chapter.title}" with Cover Page, Word Meanings, Study Notes, Audio Lesson & Cartoon Video — ready in Teacher Review Queue!`
+      );
       setAiTab('review');
       await loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'AI generation failed.', 'err');
     } finally {
       setGenerating(false);
     }
@@ -2090,9 +2118,63 @@ export default function SaasAdminPanelPage() {
                         </select>
                       </div>
 
+                      {/* Chapterwise Textbook PDF Dropzone */}
+                      <div className="rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/40 p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
+                              <UploadCloud className="h-6 w-6" />
+                            </div>
+                            <div>
+                              <div className="text-sm font-extrabold text-slate-900">
+                                Upload Chapterwise Textbook PDF (or .TXT)
+                              </div>
+                              <div className="text-xs text-slate-500">
+                                AI automatically extracts text and generates: Cover Page Image •
+                                Word Meanings (EN/AR/ML/HI) • Revision Notes • Audio Lesson •
+                                Cartoon Video!
+                              </div>
+                            </div>
+                          </div>
+                          <label className="btn-tactile cursor-pointer rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800">
+                            {pdfFile ? 'Change PDF File' : 'Choose PDF File'}
+                            <input
+                              type="file"
+                              accept=".pdf,.txt"
+                              className="sr-only"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0] || null;
+                                setPdfFile(file);
+                                if (file && !aiForm.chapter_title) {
+                                  setAiForm((prev) => ({
+                                    ...prev,
+                                    chapter_title: file.name.replace(/\.[^/.]+$/, ''),
+                                  }));
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {pdfFile && (
+                          <div className="mt-3 flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-emerald-800 shadow-xs">
+                            <span>
+                              📄 Selected PDF: {pdfFile.name} ({Math.max(1, Math.round(pdfFile.size / 1024))} KB)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setPdfFile(null)}
+                              className="text-rose-600 hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
                       <textarea
-                        rows={6}
-                        required
+                        rows={5}
+                        required={!pdfFile}
+                        placeholder="Optional if uploading a digital PDF — or paste chapter text directly here..."
                         value={aiForm.raw_source_text}
                         onChange={(e) => setAiForm({ ...aiForm, raw_source_text: e.target.value })}
                         className="w-full rounded-2xl border-2 border-slate-200 p-4 text-sm"
@@ -2101,10 +2183,12 @@ export default function SaasAdminPanelPage() {
                       <button
                         type="submit"
                         disabled={generating}
-                        className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700"
+                        className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3.5 text-sm font-extrabold text-white shadow-md hover:opacity-95 disabled:opacity-60"
                       >
                         <Sparkles className="h-4 w-4" />
-                        {generating ? 'Generating...' : 'Run AI Pipeline → Queue for Review'}
+                        {generating
+                          ? 'Extracting PDF & Generating Cover, Meanings, Notes, Audio & Cartoon Video...'
+                          : 'Upload & Generate Full AI Chapter Bundle'}
                       </button>
                     </form>
                   ) : (
@@ -2176,19 +2260,50 @@ export default function SaasAdminPanelPage() {
                           className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                            <div>
-                              <span
-                                className={`rounded-full px-3 py-0.5 text-[10px] font-extrabold uppercase ${
-                                  ch.review_status === 'published'
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-amber-100 text-amber-900'
-                                }`}
-                              >
-                                {ch.review_status}
-                              </span>
-                              <h3 className="mt-1 text-lg font-extrabold text-slate-950">
-                                {ch.title}
-                              </h3>
+                            <div className="flex items-center gap-4">
+                              {ch.cover_image_url && (
+                                <img
+                                  src={apiAssetUrl(ch.cover_image_url) || ''}
+                                  alt={ch.title}
+                                  className="h-16 w-28 rounded-xl border border-slate-200 object-cover shadow-xs"
+                                />
+                              )}
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`rounded-full px-3 py-0.5 text-[10px] font-extrabold uppercase ${
+                                      ch.review_status === 'published'
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-900'
+                                    }`}
+                                  >
+                                    {ch.review_status}
+                                  </span>
+                                  {ch.cover_image_url && (
+                                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                      Cover Art ✓
+                                    </span>
+                                  )}
+                                  {(ch.cartoon_video_scenes?.length ?? 0) > 0 && (
+                                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                      🎬 {ch.cartoon_video_scenes?.length} Cartoon Scenes
+                                    </span>
+                                  )}
+                                  {ch.audio_lesson && (
+                                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                      🎧 {ch.audio_lesson.tracks.length} Audio Tracks
+                                    </span>
+                                  )}
+                                  {ch.revision_notes && (
+                                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                      📝 Study Notes
+                                    </span>
+                                  )}
+                                </div>
+                                <h3 className="mt-1 text-lg font-extrabold text-slate-950">
+                                  {ch.title}
+                                </h3>
+                              </div>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                               <button
@@ -2918,16 +3033,47 @@ export default function SaasAdminPanelPage() {
         )}
       </AdminModal>
 
-      {/* VIEW CHAPTER MODAL */}
+      {/* VIEW CHAPTER MODAL (WITH AI COVER, CARTOON VIDEO & NOTES PREVIEW) */}
       <AdminModal
         open={!!viewChapter}
         title={viewChapter?.title || 'Chapter Preview'}
-        subtitle={`Status: ${viewChapter?.review_status?.toUpperCase()} • ${viewChapter?.paragraphs.length ?? 0} Paragraphs • ${viewChapter?.questions.length ?? 0} Questions`}
+        subtitle={`Status: ${viewChapter?.review_status?.toUpperCase()} • ${viewChapter?.paragraphs.length ?? 0} Paragraphs • ${viewChapter?.cartoon_video_scenes?.length ?? 0} Cartoon Scenes`}
         onClose={() => setViewChapter(null)}
+        maxWidthClass="max-w-4xl"
       >
         {viewChapter && (
-          <div className="space-y-4 text-xs">
-            {viewChapter.summary && <p className="rounded-2xl bg-slate-50 p-4 text-slate-700">{viewChapter.summary}</p>}
+          <div className="space-y-5 text-xs">
+            {viewChapter.cover_image_url && (
+              <div className="overflow-hidden rounded-2xl border border-slate-200">
+                <img
+                  src={apiAssetUrl(viewChapter.cover_image_url) || ''}
+                  alt={viewChapter.title}
+                  className="h-48 w-full object-cover"
+                />
+              </div>
+            )}
+            {viewChapter.source_pdf_path && (
+              <a
+                href={apiAssetUrl(viewChapter.source_pdf_path) || '#'}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-1.5 font-extrabold text-indigo-700 hover:bg-indigo-100"
+              >
+                📄 Open Uploaded Source PDF
+              </a>
+            )}
+            {(viewChapter.cartoon_video_scenes?.length ?? 0) > 0 && (
+              <CartoonVideoPlayer
+                title={viewChapter.title}
+                scenes={viewChapter.cartoon_video_scenes ?? []}
+              />
+            )}
+            {viewChapter.revision_notes && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+                <div className="font-extrabold text-emerald-900">AI Revision Notes Summary</div>
+                <p className="mt-1 text-slate-700">{viewChapter.revision_notes.quick_summary}</p>
+              </div>
+            )}
             <div className="space-y-2">
               {viewChapter.paragraphs.map((p, idx) => (
                 <div key={p.id} className="rounded-2xl border border-slate-200 p-4">

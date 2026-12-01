@@ -14,6 +14,7 @@ class AiGenerationJob extends Model
         'submitted_by_user_id',
         'chapter_title',
         'source_filename',
+        'source_pdf_path',
         'source_type',
         'raw_source_text',
         'target_language',

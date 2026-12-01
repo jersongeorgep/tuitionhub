@@ -15,13 +15,17 @@ use App\Models\TextbookVersion;
 use App\Models\User;
 use App\Models\WordSpan;
 use App\Services\AiContentPipelineService;
+use App\Services\PdfTextExtractorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class AdminContentController extends Controller
 {
-    public function __construct(private readonly AiContentPipelineService $pipeline) {}
+    public function __construct(
+        private readonly AiContentPipelineService $pipeline,
+        private readonly PdfTextExtractorService $pdfExtractor,
+    ) {}
 
     private function authorizeReviewer(Request $request): void
     {
@@ -160,27 +164,53 @@ class AdminContentController extends Controller
         $validated = $request->validate([
             'textbook_version_id' => ['required', 'exists:textbook_versions,id'],
             'chapter_title' => ['required', 'string', 'max:180'],
-            'raw_source_text' => ['required', 'string', 'min:30'],
+            'pdf_file' => ['nullable', 'file', 'mimes:pdf,txt', 'max:20480'],
+            'raw_source_text' => ['nullable', 'string'],
             'source_filename' => ['nullable', 'string', 'max:160'],
             'target_language' => ['nullable', 'in:ar,ml,hi,en'],
             'provider' => ['nullable', 'in:demo,gemini,openai'],
         ]);
 
+        $rawText = trim((string) ($validated['raw_source_text'] ?? ''));
+        $sourceFilename = $validated['source_filename'] ?? 'chapter-upload.pdf';
+        $sourcePdfPath = null;
+        $sourceType = 'text';
+
+        if ($request->hasFile('pdf_file')) {
+            $pdfResult = $this->pdfExtractor->storeAndExtract($request->file('pdf_file'));
+            $sourcePdfPath = $pdfResult['stored_path'];
+            $sourceFilename = $pdfResult['original_name'];
+            $sourceType = 'pdf';
+
+            if ($pdfResult['extracted_text'] !== '') {
+                $rawText = $pdfResult['extracted_text'];
+            } elseif ($rawText === '') {
+                // Scanned/image-only PDF fallback so admin can still generate & refine in Teacher Review
+                $rawText = "Chapter: {$validated['chapter_title']}.\n\nThis uploaded textbook PDF ({$sourceFilename}, {$pdfResult['page_count']} page(s)) contains scanned imagery. Review and refine the extracted learning text, key vocabulary, revision notes, audio narration, and cartoon storyboard before publishing.";
+            }
+        }
+
+        if (mb_strlen($rawText) < 20) {
+            return response()->json([
+                'message' => 'Please upload a readable chapter PDF/TXT file or paste at least 20 characters of chapter text.',
+            ], 422);
+        }
+
         $job = AiGenerationJob::create([
             'textbook_version_id' => $validated['textbook_version_id'],
             'submitted_by_user_id' => $request->user()->id,
             'chapter_title' => $validated['chapter_title'],
-            'source_filename' => $validated['source_filename'] ?? 'textbook-upload.pdf',
-            'source_type' => 'text',
-            'raw_source_text' => $validated['raw_source_text'],
-            'target_language' => $validated['target_language'] ?? 'ml',
+            'source_filename' => $sourceFilename,
+            'source_pdf_path' => $sourcePdfPath,
+            'source_type' => $sourceType,
+            'raw_source_text' => $rawText,
+            'target_language' => $validated['target_language'] ?? 'ar',
             'provider' => $validated['provider'] ?? 'demo',
             'model_name' => ($validated['provider'] ?? 'demo') === 'gemini' ? env('GEMINI_MODEL', 'gemini-2.0-flash') : 'school-tutoin-structured-v1',
             'status' => 'queued',
             'progress_pct' => 5,
         ]);
 
-        // Execute synchronously in local/dev so admin gets immediate feedback; in production dispatch to Redis queue
         $chapter = $this->pipeline->runJob($job);
 
         return response()->json([

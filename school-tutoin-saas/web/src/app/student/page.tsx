@@ -17,7 +17,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch, speakText } from '@/lib/api';
+import { apiAssetUrl, apiFetch, speakText } from '@/lib/api';
 import { ProgressRing } from '@/components/ProgressRing';
 import { SoundWave } from '@/components/SoundWave';
 
@@ -29,6 +29,9 @@ interface CatalogChapter {
   estimated_minutes: number;
   is_free_preview: boolean;
   is_accessible: boolean;
+  cover_image_url?: string | null;
+  has_cartoon_video?: boolean;
+  has_audio_lesson?: boolean;
   progress: {
     paragraphs_read_count: number;
     words_tapped_count: number;
@@ -389,36 +392,59 @@ export default function StudentStudioPage() {
                     {book.chapters.map((ch) => (
                       <div
                         key={ch.id}
-                        className="group flex flex-col justify-between rounded-2xl border-2 border-slate-100 bg-slate-50/70 p-5 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-white hover:shadow-md"
+                        className="group flex flex-col justify-between overflow-hidden rounded-2xl border-2 border-slate-100 bg-slate-50/70 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-white hover:shadow-md"
                       >
                         <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="rounded-lg bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
-                              CHAPTER {ch.chapter_number}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              {ch.is_free_preview && (
-                                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700">
-                                  Free Preview
-                                </span>
-                              )}
-                              {ch.progress?.completed_at && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Best {ch.progress.best_quiz_score_pct}%
-                                </span>
-                              )}
+                          {ch.cover_image_url && (
+                            <div className="relative h-32 w-full overflow-hidden border-b border-slate-200/70">
+                              <img
+                                src={apiAssetUrl(ch.cover_image_url) || undefined}
+                                alt={ch.title}
+                                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                              />
+                              <div className="absolute bottom-2 right-2 flex items-center gap-1">
+                                {ch.has_cartoon_video && (
+                                  <span className="rounded-full bg-slate-950/75 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 backdrop-blur-sm">
+                                    🎬 Cartoon
+                                  </span>
+                                )}
+                                {ch.has_audio_lesson && (
+                                  <span className="rounded-full bg-slate-950/75 px-2 py-0.5 text-[10px] font-extrabold text-sky-300 backdrop-blur-sm">
+                                    🎧 Audio
+                                  </span>
+                                )}
+                              </div>
                             </div>
+                          )}
+                          <div className="p-5 pb-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="rounded-lg bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
+                                CHAPTER {ch.chapter_number}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {ch.is_free_preview && (
+                                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700">
+                                    Free Preview
+                                  </span>
+                                )}
+                                {ch.progress?.completed_at && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    Best {ch.progress.best_quiz_score_pct}%
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <h4 className="mt-3 text-lg font-extrabold text-slate-900 group-hover:text-indigo-700 transition">
+                              {ch.title}
+                            </h4>
+                            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                              {ch.summary}
+                            </p>
                           </div>
-                          <h4 className="mt-3 text-lg font-extrabold text-slate-900 group-hover:text-indigo-700 transition">
-                            {ch.title}
-                          </h4>
-                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
-                            {ch.summary}
-                          </p>
                         </div>
 
-                        <div className="mt-5 flex items-center justify-between border-t border-slate-200/70 pt-3.5">
+                        <div className="mt-5 flex items-center justify-between border-t border-slate-200/70 px-5 py-3.5">
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
                             <BookOpen className="h-3.5 w-3.5 text-indigo-500" />~
                             {ch.estimated_minutes} min
@@ -514,23 +540,23 @@ export default function StudentStudioPage() {
 
         <div className="rounded-[2rem] border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-sky-50 p-6 shadow-xs lg:col-span-5">
           <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-            Designed for India • Low-Bandwidth Ready
+            Qatar &amp; International • Offline Ready
           </span>
           <h2 className="mt-2 text-lg font-extrabold text-slate-900">
             Offline &amp; Multilingual Study Mode
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-600">
             Open any chapter and click <strong>Download Offline</strong> to study with zero
-            internet connection. Switch anytime between English, Malayalam, and Hindi word meanings.
+            internet connection. Switch anytime between English, Arabic (العربية), Malayalam, and Hindi word meanings.
           </p>
           <div className="mt-4 space-y-2 text-xs font-bold text-slate-700">
             <div className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-xs">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              Kerala State Board (SCERT) &amp; CBSE curricula
+              Cambridge, IB, British, Qatar MOEHE &amp; CBSE Intl curricula
             </div>
             <div className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-xs">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              Offline chapter cache with version tracking
+              AI Cartoon Video, Audio Lessons &amp; Study Notes per chapter
             </div>
             <div className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-xs">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />

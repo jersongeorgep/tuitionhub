@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
 
 class AiContentPipelineService
 {
+    public function __construct(private readonly ChapterMediaGeneratorService $media) {}
+
     /**
      * Curated educational lexicon for instant deterministic demo generation & fallback
      * when external LLM keys (GEMINI_API_KEY / OPENAI_API_KEY) are not configured.
@@ -79,13 +81,18 @@ class AiContentPipelineService
                     'summary' => $structured['summary'],
                     'learning_objectives' => $structured['learning_objectives'],
                     'key_concepts' => $structured['key_concepts'],
+                    'revision_notes' => $structured['revision_notes'],
                     'slide_outline' => $structured['slide_outline'],
                     'worksheet_items' => $structured['worksheet_items'],
                     'flashcards' => $structured['flashcards'],
+                    'audio_lesson' => $structured['audio_lesson'],
+                    'cartoon_video_scenes' => $structured['cartoon_video_scenes'],
                     'estimated_minutes' => max(10, count($structured['paragraphs']) * 5),
                     'is_free_preview' => false,
                     'review_status' => 'in_review', // Human-in-the-loop governance gate
-                    'source_reference' => $job->source_filename ?: 'Uploaded Manuscript',
+                    'source_reference' => $job->source_filename ?: 'Uploaded Chapter PDF',
+                    'source_pdf_path' => $job->source_pdf_path,
+                    'cover_image_url' => $structured['cover_image_url'],
                     'ai_model_used' => $job->provider.':'.$job->model_name,
                     'version_hash' => hash('sha256', $job->chapter_title.'|'.$job->raw_source_text.'|'.now()->timestamp),
                 ]);
@@ -144,6 +151,9 @@ class AiContentPipelineService
                         'word_spans_created' => $wordSpanCount,
                         'questions_created' => count($structured['questions']),
                         'flashcards_created' => count($structured['flashcards']),
+                        'cartoon_scenes_created' => count($structured['cartoon_video_scenes']),
+                        'audio_tracks_created' => count($structured['audio_lesson']['tracks'] ?? []),
+                        'cover_image_url' => $structured['cover_image_url'],
                         'review_status' => 'in_review',
                     ],
                 ]);
@@ -235,12 +245,26 @@ class AiContentPipelineService
             ['type' => 'reading_aloud', 'instruction' => 'Practice reading Paragraph 1 aloud using the slow and normal audio playback buttons.'],
         ];
 
+        $summary = 'AI-structured learning guide for "'.$job->chapter_title.'". Contains '.count($paragraphs).' interactive paragraphs with contextual word meanings, translations, study notes, audio lesson, cartoon video, practice questions, and revision flashcards ready for teacher review.';
+        $textbook = $job->textbookVersion?->textbook;
+        $subject = $textbook?->subject ?? 'General Studies';
+        $gradeLevel = $textbook?->grade_level ?? 'Year 4';
+
+        $coverUrl = $this->media->generateCoverImage($job->chapter_title, $subject, $gradeLevel, $job->raw_source_text);
+        $revisionNotes = $this->media->generateRevisionNotes($job->chapter_title, $paragraphs, $topWords);
+        $audioLesson = $this->media->generateAudioLesson($job->chapter_title, $paragraphs, $summary);
+        $cartoonVideo = $this->media->generateCartoonVideo($job->chapter_title, $paragraphs, $topWords, $subject);
+
         return [
-            'summary' => 'AI-structured learning guide for "'.$job->chapter_title.'". Contains '.count($paragraphs).' interactive paragraphs with contextual word meanings, translations, practice questions, and revision flashcards ready for teacher review.',
+            'summary' => $summary,
+            'cover_image_url' => $coverUrl,
+            'revision_notes' => $revisionNotes,
+            'audio_lesson' => $audioLesson,
+            'cartoon_video_scenes' => $cartoonVideo,
             'learning_objectives' => [
                 'Read and understand every paragraph of '.$job->chapter_title,
-                'Master key vocabulary words with pronunciation and Malayalam/Hindi meanings',
-                'Complete chapter practice questions and worksheet activities with accuracy',
+                'Master key vocabulary words with pronunciation and Arabic/Malayalam/Hindi meanings',
+                'Watch the animated cartoon explainer, listen to audio lessons, and complete quizzes',
             ],
             'key_concepts' => array_map(fn ($w) => $w['surface_word'].': '.$w['meaning_en'], array_slice($topWords, 0, 4)),
             'slide_outline' => [
