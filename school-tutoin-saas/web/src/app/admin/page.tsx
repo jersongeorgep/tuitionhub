@@ -12,6 +12,8 @@ import {
   CreditCard,
   Edit3,
   Eye,
+  FileText,
+  Image as ImageIcon,
   Library,
   Plus,
   Receipt,
@@ -321,11 +323,16 @@ export default function SaasAdminPanelPage() {
 
   // AI Studio & Review Queue
   const [aiTab, setAiTab] = useState<'generate' | 'review'>('generate');
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [aiSourceMode, setAiSourceMode] = useState<'all' | 'pdf' | 'image' | 'text'>('all');
+  const [uploadFiles, setUploadFiles] = useState<
+    Array<{ file: File; previewUrl: string | null; kind: 'pdf' | 'image' | 'text' }>
+  >([]);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [aiForm, setAiForm] = useState({
     textbook_version_id: '',
     chapter_title: SAMPLE_PRESETS[0].title,
     provider: 'demo',
+    target_language: 'ar',
     raw_source_text: SAMPLE_PRESETS[0].text,
   });
   const [generating, setGenerating] = useState(false);
@@ -671,18 +678,69 @@ export default function SaasAdminPanelPage() {
   };
 
   // ==================== AI & CHAPTER HANDLERS ====================
+  const classifyFileKind = (file: File): 'pdf' | 'image' | 'text' => {
+    const lower = file.name.toLowerCase();
+    if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp|avif)$/i.test(lower)) {
+      return 'image';
+    }
+    if (file.type === 'application/pdf' || lower.endsWith('.pdf')) {
+      return 'pdf';
+    }
+    return 'text';
+  };
+
+  const addChapterFiles = (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    const prepared = incoming.slice(0, 10).map((file) => {
+      const kind = classifyFileKind(file);
+      return {
+        file,
+        kind,
+        previewUrl: kind === 'image' ? URL.createObjectURL(file) : null,
+      };
+    });
+
+    setUploadFiles((prev) => [...prev, ...prepared].slice(0, 10));
+
+    if (!aiForm.chapter_title.trim() && incoming[0]) {
+      setAiForm((prev) => ({
+        ...prev,
+        chapter_title: incoming[0].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' '),
+      }));
+    }
+  };
+
+  const removeUploadFile = (index: number) => {
+    setUploadFiles((prev) => {
+      const target = prev[index];
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const clearAllUploadFiles = () => {
+    uploadFiles.forEach((u) => {
+      if (u.previewUrl) URL.revokeObjectURL(u.previewUrl);
+    });
+    setUploadFiles([]);
+  };
+
   const handleRunAiJob = async (e: React.FormEvent) => {
     e.preventDefault();
     setGenerating(true);
     try {
       let res: { chapter: { title: string } };
-      if (pdfFile) {
+      if (uploadFiles.length > 0) {
         const fd = new FormData();
         fd.append('textbook_version_id', String(aiForm.textbook_version_id));
         fd.append('chapter_title', aiForm.chapter_title);
         fd.append('provider', aiForm.provider);
-        fd.append('target_language', 'ar');
-        fd.append('pdf_file', pdfFile);
+        fd.append('target_language', aiForm.target_language || 'ar');
+        uploadFiles.forEach((item) => {
+          fd.append('source_files[]', item.file);
+        });
         if (aiForm.raw_source_text.trim()) {
           fd.append('raw_source_text', aiForm.raw_source_text);
         }
@@ -693,11 +751,11 @@ export default function SaasAdminPanelPage() {
           body: JSON.stringify({
             ...aiForm,
             textbook_version_id: Number(aiForm.textbook_version_id),
-            target_language: 'ar',
+            target_language: aiForm.target_language || 'ar',
           }),
         });
       }
-      setPdfFile(null);
+      clearAllUploadFiles();
       notify(
         `AI Pipeline generated "${res.chapter.title}" with Cover Page, Word Meanings, Study Notes, Audio Lesson & Cartoon Video — ready in Teacher Review Queue!`
       );
@@ -2086,7 +2144,7 @@ export default function SaasAdminPanelPage() {
                         ))}
                       </div>
 
-                      <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <select
                           value={aiForm.textbook_version_id}
                           onChange={(e) =>
@@ -2109,76 +2167,228 @@ export default function SaasAdminPanelPage() {
                           className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-semibold"
                         />
                         <select
+                          value={aiForm.target_language}
+                          onChange={(e) =>
+                            setAiForm({ ...aiForm, target_language: e.target.value })
+                          }
+                          className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold"
+                        >
+                          <option value="ar">Primary Translation: Arabic (العربية)</option>
+                          <option value="ml">Primary Translation: Malayalam (മലയാളം)</option>
+                          <option value="hi">Primary Translation: Hindi (हिन्दी)</option>
+                          <option value="en">English Only</option>
+                        </select>
+                        <select
                           value={aiForm.provider}
                           onChange={(e) => setAiForm({ ...aiForm, provider: e.target.value })}
                           className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold"
                         >
                           <option value="demo">Built-in Structured Engine (Instant)</option>
-                          <option value="gemini">Live Gemini API</option>
+                          <option value="gemini">Live Gemini Vision + LLM API</option>
                         </select>
                       </div>
 
-                      {/* Chapterwise Textbook PDF Dropzone */}
-                      <div className="rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/40 p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-4">
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
-                              <UploadCloud className="h-6 w-6" />
-                            </div>
-                            <div>
-                              <div className="text-sm font-extrabold text-slate-900">
-                                Upload Chapterwise Textbook PDF (or .TXT)
-                              </div>
-                              <div className="text-xs text-slate-500">
-                                AI automatically extracts text and generates: Cover Page Image •
-                                Word Meanings (EN/AR/ML/HI) • Revision Notes • Audio Lesson •
-                                Cartoon Video!
-                              </div>
-                            </div>
-                          </div>
-                          <label className="btn-tactile cursor-pointer rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800">
-                            {pdfFile ? 'Change PDF File' : 'Choose PDF File'}
-                            <input
-                              type="file"
-                              accept=".pdf,.txt"
-                              className="sr-only"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0] || null;
-                                setPdfFile(file);
-                                if (file && !aiForm.chapter_title) {
-                                  setAiForm((prev) => ({
-                                    ...prev,
-                                    chapter_title: file.name.replace(/\.[^/.]+$/, ''),
-                                  }));
-                                }
-                              }}
-                            />
-                          </label>
-                        </div>
-                        {pdfFile && (
-                          <div className="mt-3 flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-emerald-800 shadow-xs">
-                            <span>
-                              📄 Selected PDF: {pdfFile.name} ({Math.max(1, Math.round(pdfFile.size / 1024))} KB)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setPdfFile(null)}
-                              className="text-rose-600 hover:underline"
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        )}
+                      {/* Input Source Type Selector Pills (PDF, Images, Text) */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                          Allowed Input Modes:
+                        </span>
+                        {(
+                          [
+                            { id: 'all', label: 'All (PDF + Image + Text)' },
+                            { id: 'pdf', label: '📄 PDF Chapter' },
+                            { id: 'image', label: '🖼️ Page Images (JPG, PNG, WEBP, GIF)' },
+                            { id: 'text', label: '📝 Text / .TXT / .MD' },
+                          ] as const
+                        ).map((mode) => (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            onClick={() => setAiSourceMode(mode.id)}
+                            className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                              aiSourceMode === mode.id
+                                ? 'bg-slate-900 text-white shadow-xs'
+                                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {mode.label}
+                          </button>
+                        ))}
                       </div>
 
-                      <textarea
-                        rows={5}
-                        required={!pdfFile}
-                        placeholder="Optional if uploading a digital PDF — or paste chapter text directly here..."
-                        value={aiForm.raw_source_text}
-                        onChange={(e) => setAiForm({ ...aiForm, raw_source_text: e.target.value })}
-                        className="w-full rounded-2xl border-2 border-slate-200 p-4 text-sm"
-                      />
+                      {/* Multi-Format Chapter Upload Dropzone (PDF, Images, Text files) */}
+                      {aiSourceMode !== 'text' && (
+                        <div
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setIsDraggingFiles(true);
+                          }}
+                          onDragLeave={() => setIsDraggingFiles(false)}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setIsDraggingFiles(false);
+                            if (e.dataTransfer.files?.length) {
+                              addChapterFiles(e.dataTransfer.files);
+                            }
+                          }}
+                          className={`rounded-2xl border-2 border-dashed p-5 transition ${
+                            isDraggingFiles
+                              ? 'border-indigo-600 bg-indigo-100/70'
+                              : 'border-indigo-300 bg-indigo-50/40'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
+                                {aiSourceMode === 'image' ? (
+                                  <ImageIcon className="h-6 w-6" />
+                                ) : (
+                                  <UploadCloud className="h-6 w-6" />
+                                )}
+                              </div>
+                              <div>
+                                <div className="text-sm font-extrabold text-slate-900">
+                                  {aiSourceMode === 'pdf'
+                                    ? 'Upload Chapterwise Textbook PDF'
+                                    : aiSourceMode === 'image'
+                                      ? 'Upload Textbook Page Photos / Scans (JPG, PNG, WEBP, GIF, BMP)'
+                                      : 'Drag & Drop PDF, Textbook Page Images (JPG, PNG, WEBP, GIF), or Text (.TXT/.MD)'}
+                                </div>
+                                <div className="text-xs text-slate-500">
+                                  Supports up to 10 files (max 20 MB each) • AI auto-generates Cover
+                                  Page Art, Word Meanings (EN/AR/ML/HI), Notes, Audio &amp; Cartoon
+                                  Video!
+                                </div>
+                              </div>
+                            </div>
+                            <label className="btn-tactile cursor-pointer rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800">
+                              {uploadFiles.length > 0 ? '+ Add More Files' : 'Choose Files'}
+                              <input
+                                type="file"
+                                multiple
+                                accept={
+                                  aiSourceMode === 'pdf'
+                                    ? '.pdf,application/pdf'
+                                    : aiSourceMode === 'image'
+                                      ? '.jpg,.jpeg,.png,.webp,.gif,.bmp,image/*'
+                                      : '.pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.txt,.md,.csv,.rtf,application/pdf,image/*,text/plain'
+                                }
+                                className="sr-only"
+                                onChange={(e) => {
+                                  if (e.target.files?.length) {
+                                    addChapterFiles(e.target.files);
+                                    e.target.value = '';
+                                  }
+                                }}
+                              />
+                            </label>
+                          </div>
+
+                          {uploadFiles.length > 0 && (
+                            <div className="mt-4 space-y-2">
+                              <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-600">
+                                <span>{uploadFiles.length} file(s) ready for AI Studio</span>
+                                <button
+                                  type="button"
+                                  onClick={clearAllUploadFiles}
+                                  className="text-rose-600 hover:underline"
+                                >
+                                  Clear All
+                                </button>
+                              </div>
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                {uploadFiles.map((item, idx) => (
+                                  <div
+                                    key={`${item.file.name}-${idx}`}
+                                    className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white p-2.5 shadow-xs"
+                                  >
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                      {item.previewUrl ? (
+                                        <img
+                                          src={item.previewUrl}
+                                          alt={item.file.name}
+                                          className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 object-cover"
+                                        />
+                                      ) : (
+                                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+                                          <FileText className="h-5 w-5" />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0">
+                                        <div className="truncate text-xs font-extrabold text-slate-900">
+                                          {item.file.name}
+                                        </div>
+                                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500">
+                                          <span className="rounded bg-slate-100 px-1.5 py-0.5 uppercase text-indigo-700">
+                                            {item.kind}
+                                          </span>
+                                          <span>
+                                            {Math.max(1, Math.round(item.file.size / 1024))} KB
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeUploadFile(idx)}
+                                      className="rounded-lg p-1 text-rose-500 hover:bg-rose-50"
+                                      aria-label="Remove file"
+                                    >
+                                      <X className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-600">
+                          <span>
+                            📝 Chapter Text Input{' '}
+                            {uploadFiles.length > 0
+                              ? '(Optional — adds extra context or OCR notes alongside uploaded files)'
+                              : '(Paste chapter text or upload a .TXT / .MD file)'}
+                          </span>
+                          {aiSourceMode === 'text' && (
+                            <label className="cursor-pointer rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-700 hover:bg-indigo-100">
+                              Load from .TXT / .MD file
+                              <input
+                                type="file"
+                                accept=".txt,.md,.csv,.rtf,text/plain"
+                                className="sr-only"
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0];
+                                  if (!f) return;
+                                  const text = await f.text();
+                                  setAiForm((prev) => ({
+                                    ...prev,
+                                    chapter_title:
+                                      prev.chapter_title ||
+                                      f.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' '),
+                                    raw_source_text: text,
+                                  }));
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                          )}
+                        </div>
+                        <textarea
+                          rows={5}
+                          required={uploadFiles.length === 0}
+                          placeholder={
+                            uploadFiles.length > 0
+                              ? 'Optional: paste extra chapter notes or exact paragraphs to merge with your uploaded PDF/images...'
+                              : 'Paste textbook chapter text directly here (supports multiple paragraphs)...'
+                          }
+                          value={aiForm.raw_source_text}
+                          onChange={(e) => setAiForm({ ...aiForm, raw_source_text: e.target.value })}
+                          className="w-full rounded-2xl border-2 border-slate-200 p-4 text-sm"
+                        />
+                      </div>
 
                       <button
                         type="submit"
@@ -2187,8 +2397,8 @@ export default function SaasAdminPanelPage() {
                       >
                         <Sparkles className="h-4 w-4" />
                         {generating
-                          ? 'Extracting PDF & Generating Cover, Meanings, Notes, Audio & Cartoon Video...'
-                          : 'Upload & Generate Full AI Chapter Bundle'}
+                          ? 'Processing PDF/Images/Text & Generating Cover, Meanings, Notes, Audio & Cartoon Video...'
+                          : 'Generate Full AI Chapter Bundle'}
                       </button>
                     </form>
                   ) : (
@@ -3053,14 +3263,30 @@ export default function SaasAdminPanelPage() {
               </div>
             )}
             {viewChapter.source_pdf_path && (
-              <a
-                href={apiAssetUrl(viewChapter.source_pdf_path) || '#'}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-1.5 font-extrabold text-indigo-700 hover:bg-indigo-100"
-              >
-                📄 Open Uploaded Source PDF
-              </a>
+              <div className="space-y-2">
+                {/\.(jpg|jpeg|png|webp|gif|bmp|avif)$/i.test(viewChapter.source_pdf_path) && (
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-2">
+                    <div className="mb-1.5 text-[11px] font-extrabold text-slate-600">
+                      🖼️ Uploaded Textbook Page Source Image
+                    </div>
+                    <img
+                      src={apiAssetUrl(viewChapter.source_pdf_path) || ''}
+                      alt="Uploaded textbook page source"
+                      className="max-h-56 rounded-xl object-contain"
+                    />
+                  </div>
+                )}
+                <a
+                  href={apiAssetUrl(viewChapter.source_pdf_path) || '#'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-1.5 font-extrabold text-indigo-700 hover:bg-indigo-100"
+                >
+                  {/\.(jpg|jpeg|png|webp|gif|bmp|avif)$/i.test(viewChapter.source_pdf_path)
+                    ? '🖼️ Open Original Source Image'
+                    : '📄 Open Uploaded Source PDF / Text'}
+                </a>
+              </div>
             )}
             {(viewChapter.cartoon_video_scenes?.length ?? 0) > 0 && (
               <CartoonVideoPlayer

@@ -261,4 +261,32 @@ class SchoolTutoinSaasTest extends TestCase
         $this->assertFileExists($coverPath);
         $this->assertGreaterThanOrEqual(2, count($res->json('chapter.cartoon_video_scenes')));
     }
+
+    public function test_ai_studio_accepts_textbook_page_images_jpg_and_png(): void
+    {
+        $admin = User::where('email', 'admin@schooltutoin.qa')->firstOrFail();
+        $version = TextbookVersion::firstOrFail();
+
+        Sanctum::actingAs($admin);
+
+        // Minimal valid 1x1 PNG binary so GD extension is not even required in tests
+        $pngBinary = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $img1 = UploadedFile::fake()->createWithContent('page-1.png', $pngBinary);
+        $img2 = UploadedFile::fake()->createWithContent('page-2.jpg', "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xFF\xD9");
+
+        $res = $this->post('/api/v1/admin/ai-jobs', [
+            'textbook_version_id' => $version->id,
+            'chapter_title' => 'Qatar Mangroves Visual Scan',
+            'target_language' => 'ar',
+            'provider' => 'demo',
+            'source_files' => [$img1, $img2],
+            'raw_source_text' => 'Mangroves protect coastlines and create a natural habitat for flamingos.',
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $res->assertJsonPath('job.source_type', 'image')
+            ->assertJsonPath('chapter.review_status', 'in_review');
+        $this->assertNotEmpty($res->json('chapter.source_pdf_path'));
+        $this->assertNotEmpty($res->json('chapter.cover_image_url'));
+        $this->assertNotEmpty($res->json('chapter.cartoon_video_scenes'));
+    }
 }

@@ -161,38 +161,86 @@ class AdminContentController extends Controller
     {
         $this->authorizeReviewer($request);
 
+        $allowedMimes = 'pdf,txt,md,csv,rtf,jpg,jpeg,png,webp,gif,bmp';
+
         $validated = $request->validate([
             'textbook_version_id' => ['required', 'exists:textbook_versions,id'],
             'chapter_title' => ['required', 'string', 'max:180'],
-            'pdf_file' => ['nullable', 'file', 'mimes:pdf,txt', 'max:20480'],
+            'pdf_file' => ['nullable', 'file', "mimes:{$allowedMimes}", 'max:20480'],
+            'source_file' => ['nullable', 'file', "mimes:{$allowedMimes}", 'max:20480'],
+            'source_files' => ['nullable', 'array', 'max:10'],
+            'source_files.*' => ['file', "mimes:{$allowedMimes}", 'max:20480'],
             'raw_source_text' => ['nullable', 'string'],
             'source_filename' => ['nullable', 'string', 'max:160'],
             'target_language' => ['nullable', 'in:ar,ml,hi,en'],
             'provider' => ['nullable', 'in:demo,gemini,openai'],
         ]);
 
-        $rawText = trim((string) ($validated['raw_source_text'] ?? ''));
-        $sourceFilename = $validated['source_filename'] ?? 'chapter-upload.pdf';
+        $provider = $validated['provider'] ?? 'demo';
+        $pastedText = trim((string) ($validated['raw_source_text'] ?? ''));
+        $sourceFilename = $validated['source_filename'] ?? 'chapter-text-input.txt';
         $sourcePdfPath = null;
         $sourceType = 'text';
 
+        // Collect all uploaded files (supports single pdf_file, source_file, or multi-file source_files[])
+        $uploadedFiles = [];
         if ($request->hasFile('pdf_file')) {
-            $pdfResult = $this->pdfExtractor->storeAndExtract($request->file('pdf_file'));
-            $sourcePdfPath = $pdfResult['stored_path'];
-            $sourceFilename = $pdfResult['original_name'];
-            $sourceType = 'pdf';
-
-            if ($pdfResult['extracted_text'] !== '') {
-                $rawText = $pdfResult['extracted_text'];
-            } elseif ($rawText === '') {
-                // Scanned/image-only PDF fallback so admin can still generate & refine in Teacher Review
-                $rawText = "Chapter: {$validated['chapter_title']}.\n\nThis uploaded textbook PDF ({$sourceFilename}, {$pdfResult['page_count']} page(s)) contains scanned imagery. Review and refine the extracted learning text, key vocabulary, revision notes, audio narration, and cartoon storyboard before publishing.";
+            $uploadedFiles[] = $request->file('pdf_file');
+        }
+        if ($request->hasFile('source_file')) {
+            $uploadedFiles[] = $request->file('source_file');
+        }
+        if ($request->hasFile('source_files')) {
+            foreach ((array) $request->file('source_files') as $file) {
+                if ($file) {
+                    $uploadedFiles[] = $file;
+                }
             }
+        }
+
+        $extractedChunks = [];
+        $storedNames = [];
+        $totalPages = 0;
+
+        foreach ($uploadedFiles as $file) {
+            $res = $this->pdfExtractor->storeAndExtract($file, $provider);
+            if ($sourcePdfPath === null) {
+                $sourcePdfPath = $res['stored_path'];
+                $sourceType = $res['source_type'];
+            }
+            $storedNames[] = $res['original_name'];
+            $totalPages += $res['page_count'];
+
+            if ($res['extracted_text'] !== '') {
+                $extractedChunks[] = $res['extracted_text'];
+            }
+        }
+
+        if ($storedNames !== []) {
+            $sourceFilename = count($storedNames) === 1
+                ? $storedNames[0]
+                : $storedNames[0].' (+'.(count($storedNames) - 1).' more)';
+        }
+
+        $combinedExtracted = trim(implode("\n\n", $extractedChunks));
+        if ($combinedExtracted !== '' && $pastedText !== '') {
+            $rawText = $combinedExtracted."\n\n".$pastedText;
+        } elseif ($combinedExtracted !== '') {
+            $rawText = $combinedExtracted;
+        } elseif ($pastedText !== '') {
+            $rawText = $pastedText;
+        } elseif ($uploadedFiles !== []) {
+            $kindLabel = $sourceType === 'image'
+                ? 'textbook page image(s)'
+                : 'scanned textbook PDF';
+            $rawText = "Chapter: {$validated['chapter_title']}.\n\nThis chapter was imported from uploaded {$kindLabel} ({$sourceFilename}, {$totalPages} page(s)). Students can explore key concepts, contextual meanings, structured revision notes, audio narration, and cartoon explainer scenes while teachers refine exact wording in the Review Queue before publishing.";
+        } else {
+            $rawText = '';
         }
 
         if (mb_strlen($rawText) < 20) {
             return response()->json([
-                'message' => 'Please upload a readable chapter PDF/TXT file or paste at least 20 characters of chapter text.',
+                'message' => 'Please upload a PDF, image (JPG/PNG/WEBP/GIF), or text file — or paste at least 20 characters of chapter text.',
             ], 422);
         }
 
@@ -205,8 +253,8 @@ class AdminContentController extends Controller
             'source_type' => $sourceType,
             'raw_source_text' => $rawText,
             'target_language' => $validated['target_language'] ?? 'ar',
-            'provider' => $validated['provider'] ?? 'demo',
-            'model_name' => ($validated['provider'] ?? 'demo') === 'gemini' ? env('GEMINI_MODEL', 'gemini-2.0-flash') : 'school-tutoin-structured-v1',
+            'provider' => $provider,
+            'model_name' => $provider === 'gemini' ? env('GEMINI_MODEL', 'gemini-2.0-flash') : 'school-tutoin-structured-v1',
             'status' => 'queued',
             'progress_pct' => 5,
         ]);
