@@ -23,6 +23,7 @@ class User extends Authenticatable
         'grade_level',
         'avatar_color',
         'is_active',
+        'parental_consent_accepted_at',
     ];
 
     protected $hidden = [
@@ -36,6 +37,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'parental_consent_accepted_at' => 'datetime',
         ];
     }
 

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AdminContentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CurriculumController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ParentController;
 use App\Http\Controllers\Api\SaasAdminController;
 use App\Http\Controllers\Api\SchoolErpController;
@@ -26,9 +27,15 @@ Route::prefix('v1')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
 
+        // In-App Notifications Center
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+
         // Student Learning Studio & Interactive Chapter Reader
         Route::get('/student/dashboard', [CurriculumController::class, 'studentDashboard']);
         Route::get('/student/catalog', [CurriculumController::class, 'catalog']);
+        Route::get('/student/adaptive-quiz', [CurriculumController::class, 'adaptiveQuiz']);
         Route::get('/chapters/{chapter}', [CurriculumController::class, 'showChapter']);
         Route::post('/chapters/{chapter}/progress', [CurriculumController::class, 'recordProgress']);
         Route::post('/chapters/{chapter}/quiz', [CurriculumController::class, 'submitQuiz']);
@@ -43,11 +50,15 @@ Route::prefix('v1')->group(function () {
         // Parent Multi-Child Portal
         Route::get('/parent/dashboard', [ParentController::class, 'dashboard']);
         Route::post('/parent/children', [ParentController::class, 'addChild']);
+        Route::post('/parent/diary/{entry}/acknowledge', [ParentController::class, 'acknowledgeDiary']);
+        Route::post('/parent/fees/{invoice}/pay', [ParentController::class, 'payFeeInvoice']);
 
         // Hybrid Billing & Subscriptions
         Route::get('/billing/status', [BillingController::class, 'status']);
         Route::post('/billing/checkout', [BillingController::class, 'checkout']);
         Route::post('/billing/verify', [BillingController::class, 'verify']);
+        Route::post('/billing/start-trial', [BillingController::class, 'startTrial']);
+        Route::post('/billing/subscriptions/{subscription}/cancel', [BillingController::class, 'cancelSubscription']);
 
         // Multi-Tenant School Management Workspace (strictly scoped per {school})
         Route::prefix('/schools/{school}')->group(function () {
@@ -63,6 +74,13 @@ Route::prefix('v1')->group(function () {
             Route::get('/fees', [SchoolErpController::class, 'listFees']);
             Route::post('/fees', [SchoolErpController::class, 'createFeeInvoice']);
             Route::post('/fees/{invoice}/mark-paid', [SchoolErpController::class, 'markFeePaid']);
+            Route::get('/timetable', [SchoolErpController::class, 'listTimetable']);
+            Route::post('/timetable', [SchoolErpController::class, 'createTimetableSlot']);
+            Route::delete('/timetable/{slot}', [SchoolErpController::class, 'deleteTimetableSlot']);
+            Route::get('/exams', [SchoolErpController::class, 'listExams']);
+            Route::post('/exams', [SchoolErpController::class, 'createExam']);
+            Route::post('/exams/{exam}/marks', [SchoolErpController::class, 'saveExamMarks']);
+            Route::get('/exams/report-card/{student}', [SchoolErpController::class, 'studentReportCard']);
         });
 
         // Platform Admin & Human-Reviewed AI Content Studio

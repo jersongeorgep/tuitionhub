@@ -2,14 +2,18 @@
 
 import React, { useEffect, useState } from 'react';
 import {
+  Award,
   Bell,
   BookOpen,
   Building2,
   CalendarCheck,
   CheckCircle2,
+  Clock,
   FileSpreadsheet,
   Plus,
+  Printer,
   Receipt,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -86,13 +90,82 @@ interface FeeItem {
   student: { name: string; email: string };
 }
 
+interface TimetableSlotItem {
+  id: number;
+  day_of_week: string;
+  period_time: string;
+  subject: string;
+  teacher_name: string | null;
+  room: string | null;
+  is_exam_slot: boolean;
+  exam_date: string | null;
+  classroom?: { id: number; name: string };
+}
+
+interface ExamItem {
+  id: number;
+  title: string;
+  term: string;
+  subject: string;
+  exam_date: string;
+  max_marks: number;
+  passing_marks: number;
+  status: string;
+  classroom?: { id: number; name: string };
+  marks: Array<{
+    id: number;
+    student_user_id: number;
+    marks_obtained: number;
+    grade: string;
+    remarks: string | null;
+    student?: { id: number; name: string; email: string };
+  }>;
+  analytics?: { graded_count: number; average_marks: number; pass_rate_pct: number };
+}
+
 export default function SchoolErpPage() {
   const { user, loading: authLoading, demoLogin } = useAuth();
   const { formatMoney } = useCurrency();
-  const [tab, setTab] = useState<'overview' | 'students' | 'diary' | 'notices_fees'>('overview');
+  const [tab, setTab] = useState<
+    'overview' | 'students' | 'diary' | 'timetable' | 'exams' | 'notices_fees'
+  >('overview');
   const [data, setData] = useState<SchoolDashboardData | null>(null);
   const [students, setStudents] = useState<EnrolledStudent[]>([]);
   const [fees, setFees] = useState<FeeItem[]>([]);
+  const [timetable, setTimetable] = useState<TimetableSlotItem[]>([]);
+  const [exams, setExams] = useState<ExamItem[]>([]);
+  const [reportCard, setReportCard] = useState<{
+    school: { name: string; code: string; city: string; academic_year: string };
+    student: { id: number; name: string; email: string; grade_level: string };
+    overall_pct: number;
+    overall_grade: string;
+    marks: Array<{
+      id: number;
+      marks_obtained: number;
+      grade: string;
+      remarks: string | null;
+      exam: { title: string; subject: string; term: string; max_marks: number };
+    }>;
+  } | null>(null);
+  const [slotForm, setSlotForm] = useState({
+    classroom_id: '',
+    day_of_week: 'Sunday',
+    period_time: '11:15 - 12:00',
+    subject: 'English',
+    teacher_name: '',
+    room: 'Room 204',
+    is_exam_slot: false,
+  });
+  const [examForm, setExamForm] = useState({
+    classroom_id: '',
+    title: '',
+    term: 'Term 2',
+    subject: 'Science',
+    exam_date: '',
+    max_marks: 100,
+    passing_marks: 40,
+  });
+  const [marksDraft, setMarksDraft] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -123,18 +196,24 @@ export default function SchoolErpPage() {
   const loadSchoolData = async (schoolId: number) => {
     setLoading(true);
     try {
-      const [dash, studRes, feeRes] = await Promise.all([
+      const [dash, studRes, feeRes, ttRes, examRes] = await Promise.all([
         apiFetch<SchoolDashboardData>(`/schools/${schoolId}/dashboard`),
         apiFetch<{ students: EnrolledStudent[] }>(`/schools/${schoolId}/students`),
         apiFetch<{ invoices: FeeItem[] }>(`/schools/${schoolId}/fees`),
+        apiFetch<{ slots: TimetableSlotItem[] }>(`/schools/${schoolId}/timetable`),
+        apiFetch<{ exams: ExamItem[] }>(`/schools/${schoolId}/exams`),
       ]);
       setData(dash);
       setStudents(studRes.students);
       setFees(feeRes.invoices);
+      setTimetable(ttRes.slots);
+      setExams(examRes.exams);
 
       const firstClassId = dash.classrooms[0]?.id ? String(dash.classrooms[0].id) : '';
       setCsvClassroomId((prev) => prev || firstClassId);
       setDiaryForm((prev) => ({ ...prev, classroom_id: prev.classroom_id || firstClassId }));
+      setSlotForm((prev) => ({ ...prev, classroom_id: prev.classroom_id || firstClassId }));
+      setExamForm((prev) => ({ ...prev, classroom_id: prev.classroom_id || firstClassId }));
 
       const initAtt: Record<number, string> = {};
       studRes.students.forEach((s) => {
@@ -151,6 +230,7 @@ export default function SchoolErpPage() {
     const inTwoDays = new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10);
     setAttendanceDate((prev) => prev || today);
     setDiaryForm((prev) => ({ ...prev, due_date: prev.due_date || inTwoDays }));
+    setExamForm((prev) => ({ ...prev, exam_date: prev.exam_date || inTwoDays }));
   }, []);
 
   useEffect(() => {
@@ -229,6 +309,65 @@ export default function SchoolErpPage() {
     } catch (err) {
       setToast(err instanceof ApiError ? err.message : 'Import failed.');
     }
+  };
+
+  const handleAddSlot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSchoolId || !slotForm.classroom_id) return;
+    await apiFetch(`/schools/${activeSchoolId}/timetable`, {
+      method: 'POST',
+      body: JSON.stringify({ ...slotForm, classroom_id: Number(slotForm.classroom_id) }),
+    });
+    setToast('Timetable slot added.');
+    await loadSchoolData(activeSchoolId);
+  };
+
+  const handleDeleteSlot = async (slotId: number) => {
+    if (!activeSchoolId) return;
+    await apiFetch(`/schools/${activeSchoolId}/timetable/${slotId}`, { method: 'DELETE' });
+    setToast('Timetable slot removed.');
+    await loadSchoolData(activeSchoolId);
+  };
+
+  const handleCreateExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSchoolId || !examForm.classroom_id) return;
+    await apiFetch(`/schools/${activeSchoolId}/exams`, {
+      method: 'POST',
+      body: JSON.stringify({
+        ...examForm,
+        classroom_id: Number(examForm.classroom_id),
+        max_marks: Number(examForm.max_marks),
+        passing_marks: Number(examForm.passing_marks),
+      }),
+    });
+    setExamForm((prev) => ({ ...prev, title: '' }));
+    setToast('Examination created! You can now enter student marks below.');
+    await loadSchoolData(activeSchoolId);
+  };
+
+  const handleSaveMarks = async (exam: ExamItem) => {
+    if (!activeSchoolId) return;
+    const entries = students.map((s) => ({
+      student_user_id: s.student.id,
+      marks_obtained: Number(marksDraft[`${exam.id}-${s.student.id}`] ?? 85),
+      remarks: 'Graded via School ERP',
+    }));
+    if (entries.length === 0) return;
+    await apiFetch(`/schools/${activeSchoolId}/exams/${exam.id}/marks`, {
+      method: 'POST',
+      body: JSON.stringify({ entries }),
+    });
+    setToast(`Marks saved & published for ${exam.title} — parents notified!`);
+    await loadSchoolData(activeSchoolId);
+  };
+
+  const openReportCard = async (studentId: number) => {
+    if (!activeSchoolId) return;
+    const rc = await apiFetch<typeof reportCard>(
+      `/schools/${activeSchoolId}/exams/report-card/${studentId}`
+    );
+    setReportCard(rc);
   };
 
   const handleCreateDiary = async (e: React.FormEvent) => {
@@ -342,9 +481,11 @@ export default function SchoolErpPage() {
           <div className="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
             {(
               [
-                ['overview', 'Daily Attendance & Overview', CalendarCheck],
-                ['students', 'Students & Bulk CSV Import', Users],
+                ['overview', 'Attendance & Overview', CalendarCheck],
+                ['students', 'Students & CSV Import', Users],
                 ['diary', 'Digital Diary & Homework', BookOpen],
+                ['timetable', `Timetable (${timetable.length})`, Clock],
+                ['exams', `Exams & Report Cards (${exams.length})`, Award],
                 ['notices_fees', 'Notices & Fees', Receipt],
               ] as const
             ).map(([id, label, Icon]) => (
@@ -596,6 +737,327 @@ export default function SchoolErpPage() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3.5: CLASS & EXAM TIMETABLE (SPEC PAGE 10 & 13) */}
+      {tab === 'timetable' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleAddSlot}
+            className="grid gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-3 lg:grid-cols-7"
+          >
+            <select
+              value={slotForm.classroom_id}
+              onChange={(e) => setSlotForm({ ...slotForm, classroom_id: e.target.value })}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+            >
+              {data.classrooms.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={slotForm.day_of_week}
+              onChange={(e) => setSlotForm({ ...slotForm, day_of_week: e.target.value })}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+            >
+              {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              value={slotForm.period_time}
+              onChange={(e) => setSlotForm({ ...slotForm, period_time: e.target.value })}
+              placeholder="08:00 - 08:45"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              required
+              value={slotForm.subject}
+              onChange={(e) => setSlotForm({ ...slotForm, subject: e.target.value })}
+              placeholder="Subject"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              value={slotForm.room}
+              onChange={(e) => setSlotForm({ ...slotForm, room: e.target.value })}
+              placeholder="Room / Lab"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+              <input
+                type="checkbox"
+                checked={slotForm.is_exam_slot}
+                onChange={(e) => setSlotForm({ ...slotForm, is_exam_slot: e.target.checked })}
+              />
+              Exam Slot
+            </label>
+            <button
+              type="submit"
+              className="btn-tactile inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Slot
+            </button>
+          </form>
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+            {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'].map((day) => {
+              const daySlots = timetable.filter((s) => s.day_of_week === day);
+              return (
+                <div key={day} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs">
+                  <div className="border-b border-slate-100 pb-2 text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                    {day}
+                  </div>
+                  <div className="mt-3 space-y-2.5">
+                    {daySlots.length === 0 ? (
+                      <div className="text-[11px] text-slate-400">No periods scheduled</div>
+                    ) : (
+                      daySlots.map((slot) => (
+                        <div
+                          key={slot.id}
+                          className={`rounded-2xl border p-3 text-xs ${
+                            slot.is_exam_slot
+                              ? 'border-rose-200 bg-rose-50'
+                              : 'border-slate-100 bg-slate-50/80'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-[10px] font-bold text-slate-500">
+                              {slot.period_time}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSlot(slot.id)}
+                              className="text-rose-500 hover:text-rose-700"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                          <div className="mt-1 font-extrabold text-slate-900">
+                            {slot.is_exam_slot ? '📝 ' : ''}
+                            {slot.subject}
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            {slot.teacher_name} • {slot.room || 'Classroom'}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3.6: EXAMINATIONS, MARKS & PRINTABLE REPORT CARDS (SPEC PAGE 10 & 13) */}
+      {tab === 'exams' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleCreateExam}
+            className="grid gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-3 lg:grid-cols-7"
+          >
+            <select
+              value={examForm.classroom_id}
+              onChange={(e) => setExamForm({ ...examForm, classroom_id: e.target.value })}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+            >
+              {data.classrooms.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              value={examForm.title}
+              onChange={(e) => setExamForm({ ...examForm, title: e.target.value })}
+              placeholder="Exam Title (e.g. Term 2 Science)"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
+            />
+            <input
+              type="text"
+              required
+              value={examForm.subject}
+              onChange={(e) => setExamForm({ ...examForm, subject: e.target.value })}
+              placeholder="Subject"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+            <input
+              type="date"
+              required
+              value={examForm.exam_date}
+              onChange={(e) => setExamForm({ ...examForm, exam_date: e.target.value })}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+            <input
+              type="number"
+              min={10}
+              value={examForm.max_marks}
+              onChange={(e) => setExamForm({ ...examForm, max_marks: Number(e.target.value) })}
+              placeholder="Max Marks"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="btn-tactile rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700"
+            >
+              + Create Exam
+            </button>
+          </form>
+
+          {/* Student Report Card Quick Viewer */}
+          {reportCard && (
+            <div className="rounded-3xl border-2 border-indigo-400 bg-white p-6 shadow-lg space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase text-indigo-600">
+                    Official Academic Report Card • {reportCard.school.name} ({reportCard.school.academic_year})
+                  </div>
+                  <h3 className="text-xl font-extrabold text-slate-900">
+                    {reportCard.student.name} ({reportCard.student.grade_level})
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-2xl bg-emerald-100 px-4 py-2 text-sm font-extrabold text-emerald-800">
+                    Overall: {reportCard.overall_pct}% ({reportCard.overall_grade})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Print Report Card
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportCard(null)}
+                    className="rounded-xl border px-3 py-2 text-xs font-bold text-slate-600"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b text-slate-500">
+                    <tr>
+                      <th className="py-2">Subject</th>
+                      <th className="py-2">Examination</th>
+                      <th className="py-2">Marks</th>
+                      <th className="py-2">Grade</th>
+                      <th className="py-2">Teacher Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {reportCard.marks.map((m) => (
+                      <tr key={m.id}>
+                        <td className="py-2.5 font-extrabold text-slate-900">{m.exam.subject}</td>
+                        <td className="py-2.5">{m.exam.title}</td>
+                        <td className="py-2.5 font-bold">
+                          {m.marks_obtained} / {m.exam.max_marks}
+                        </td>
+                        <td className="py-2.5">
+                          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-extrabold text-indigo-800">
+                            {m.grade}
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-slate-600">{m.remarks || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Exam Cards + Inline Grading */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {exams.map((ex) => (
+              <div key={ex.id} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                      {ex.term} • {ex.subject} • {ex.classroom?.name}
+                    </span>
+                    <h3 className="mt-1 text-base font-extrabold text-slate-900">{ex.title}</h3>
+                    <div className="text-[11px] text-slate-500">
+                      Date: {ex.exam_date.slice(0, 10)} • Max: {ex.max_marks} (Pass: {ex.passing_marks})
+                    </div>
+                  </div>
+                  {ex.analytics && (
+                    <div className="rounded-2xl bg-emerald-50 px-3.5 py-2 text-right text-xs">
+                      <div className="font-extrabold text-emerald-800">
+                        Avg: {ex.analytics.average_marks}/{ex.max_marks}
+                      </div>
+                      <div className="text-[10px] font-bold text-emerald-700">
+                        Pass Rate: {ex.analytics.pass_rate_pct}%
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {students.map((s) => {
+                    const existing = ex.marks.find((m) => m.student_user_id === s.student.id);
+                    const key = `${ex.id}-${s.student.id}`;
+                    return (
+                      <div
+                        key={s.student.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-extrabold text-slate-900">{s.student.name}</span>
+                          {existing && (
+                            <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                              {existing.marks_obtained}/{ex.max_marks} ({existing.grade})
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            max={ex.max_marks}
+                            defaultValue={existing?.marks_obtained ?? 85}
+                            onChange={(e) =>
+                              setMarksDraft((prev) => ({ ...prev, [key]: Number(e.target.value) }))
+                            }
+                            className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => openReportCard(s.student.id)}
+                            className="rounded-lg bg-slate-900 px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-slate-800"
+                          >
+                            Report Card
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleSaveMarks(ex)}
+                  className="btn-tactile rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+                >
+                  Save Marks &amp; Notify Parents
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       )}

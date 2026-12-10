@@ -8,12 +8,17 @@ use App\Models\AuditLog;
 use App\Models\Classroom;
 use App\Models\ClassroomEnrollment;
 use App\Models\DiaryEntry;
+use App\Models\Exam;
+use App\Models\ExamMark;
 use App\Models\FeeInvoice;
 use App\Models\Notice;
+use App\Models\ParentStudentLink;
 use App\Models\School;
 use App\Models\SchoolLicense;
 use App\Models\SchoolMembership;
+use App\Models\TimetableSlot;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\EntitlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -417,5 +422,203 @@ class SchoolErpController extends Controller
         ]);
 
         return response()->json(['invoice' => $invoice->load('student:id,name,email')]);
+    }
+
+    // ==================== TIMETABLE (CLASS & EXAM SCHEDULE) ====================
+
+    public function listTimetable(Request $request, School $school): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+
+        $query = TimetableSlot::with('classroom:id,name,grade_level')
+            ->where('school_id', $school->id)
+            ->orderBy('period_time');
+
+        if ($request->filled('classroom_id')) {
+            $query->where('classroom_id', $request->integer('classroom_id'));
+        }
+
+        return response()->json(['slots' => $query->get()]);
+    }
+
+    public function createTimetableSlot(Request $request, School $school): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+
+        $validated = $request->validate([
+            'classroom_id' => ['required', 'integer'],
+            'day_of_week' => ['required', 'string', 'max:16'],
+            'period_time' => ['required', 'string', 'max:40'],
+            'subject' => ['required', 'string', 'max:64'],
+            'teacher_name' => ['nullable', 'string', 'max:120'],
+            'room' => ['nullable', 'string', 'max:48'],
+            'is_exam_slot' => ['nullable', 'boolean'],
+            'exam_date' => ['nullable', 'date'],
+        ]);
+
+        $classroom = Classroom::where('school_id', $school->id)->findOrFail($validated['classroom_id']);
+
+        $slot = TimetableSlot::create([
+            'school_id' => $school->id,
+            'classroom_id' => $classroom->id,
+            'day_of_week' => $validated['day_of_week'],
+            'period_time' => $validated['period_time'],
+            'subject' => $validated['subject'],
+            'teacher_name' => $validated['teacher_name'] ?? $request->user()->name,
+            'room' => $validated['room'] ?? null,
+            'is_exam_slot' => (bool) ($validated['is_exam_slot'] ?? false),
+            'exam_date' => $validated['exam_date'] ?? null,
+        ]);
+
+        return response()->json(['slot' => $slot->load('classroom:id,name,grade_level')], 201);
+    }
+
+    public function deleteTimetableSlot(Request $request, School $school, TimetableSlot $slot): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+        abort_unless($slot->school_id === $school->id, 404);
+        $slot->delete();
+
+        return response()->json(['message' => 'Timetable slot deleted.']);
+    }
+
+    // ==================== EXAMINATIONS, MARKS & REPORT CARDS ====================
+
+    public function listExams(Request $request, School $school): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+
+        $exams = Exam::with([
+            'classroom:id,name,grade_level',
+            'marks.student:id,name,email',
+        ])
+            ->where('school_id', $school->id)
+            ->latest('exam_date')
+            ->get()
+            ->map(function (Exam $exam) {
+                $totalGraded = $exam->marks->count();
+                $avgScore = $totalGraded > 0
+                    ? (int) round($exam->marks->avg('marks_obtained'))
+                    : 0;
+                $passed = $exam->marks->where('marks_obtained', '>=', $exam->passing_marks)->count();
+                $passRate = $totalGraded > 0 ? (int) round(($passed / $totalGraded) * 100) : 0;
+
+                return array_merge($exam->toArray(), [
+                    'analytics' => [
+                        'graded_count' => $totalGraded,
+                        'average_marks' => $avgScore,
+                        'pass_rate_pct' => $passRate,
+                    ],
+                ]);
+            });
+
+        return response()->json(['exams' => $exams]);
+    }
+
+    public function createExam(Request $request, School $school): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+
+        $validated = $request->validate([
+            'classroom_id' => ['required', 'integer'],
+            'title' => ['required', 'string', 'max:160'],
+            'term' => ['nullable', 'string', 'max:64'],
+            'subject' => ['required', 'string', 'max:64'],
+            'exam_date' => ['required', 'date'],
+            'max_marks' => ['required', 'integer', 'min:10', 'max:500'],
+            'passing_marks' => ['required', 'integer', 'min:1', 'max:500'],
+        ]);
+
+        $classroom = Classroom::where('school_id', $school->id)->findOrFail($validated['classroom_id']);
+
+        $exam = Exam::create([
+            'school_id' => $school->id,
+            'classroom_id' => $classroom->id,
+            'title' => $validated['title'],
+            'term' => $validated['term'] ?? 'Term 1',
+            'subject' => $validated['subject'],
+            'exam_date' => $validated['exam_date'],
+            'max_marks' => $validated['max_marks'],
+            'passing_marks' => min($validated['passing_marks'], $validated['max_marks']),
+            'status' => 'scheduled',
+            'created_by_user_id' => $request->user()->id,
+        ]);
+
+        AuditLog::record('school.exam_created', $request->user()->id, $school->id, Exam::class, $exam->id);
+
+        return response()->json(['exam' => $exam->load('classroom:id,name,grade_level')], 201);
+    }
+
+    public function saveExamMarks(Request $request, School $school, Exam $exam): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+        abort_unless($exam->school_id === $school->id, 404);
+
+        $validated = $request->validate([
+            'entries' => ['required', 'array', 'min:1'],
+            'entries.*.student_user_id' => ['required', 'integer'],
+            'entries.*.marks_obtained' => ['required', 'integer', 'min:0', 'max:'.$exam->max_marks],
+            'entries.*.remarks' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $saved = [];
+        foreach ($validated['entries'] as $entry) {
+            $grade = ExamMark::computeGrade((int) $entry['marks_obtained'], (int) $exam->max_marks);
+            $mark = ExamMark::updateOrCreate(
+                ['exam_id' => $exam->id, 'student_user_id' => $entry['student_user_id']],
+                [
+                    'school_id' => $school->id,
+                    'marks_obtained' => $entry['marks_obtained'],
+                    'grade' => $grade,
+                    'remarks' => $entry['remarks'] ?? null,
+                    'graded_by_user_id' => $request->user()->id,
+                ]
+            );
+            $saved[] = $mark;
+
+            // Notify student & linked parents automatically
+            $parentIds = ParentStudentLink::where('student_user_id', $entry['student_user_id'])->pluck('parent_user_id');
+            foreach ($parentIds as $pid) {
+                UserNotification::sendAlert(
+                    (int) $pid,
+                    'exam',
+                    "Exam Result Published: {$exam->subject} ({$grade})",
+                    "{$exam->title}: {$entry['marks_obtained']}/{$exam->max_marks} ({$grade}). View full report card in Parent Portal.",
+                    '/parent',
+                    $school->id
+                );
+            }
+        }
+
+        $exam->update(['status' => 'published']);
+        AuditLog::record('school.exam_marks_saved', $request->user()->id, $school->id, Exam::class, $exam->id, ['count' => count($saved)]);
+
+        return response()->json([
+            'saved_count' => count($saved),
+            'exam' => $exam->fresh(['classroom:id,name,grade_level', 'marks.student:id,name,email']),
+        ], 201);
+    }
+
+    public function studentReportCard(Request $request, School $school, User $student): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+
+        $marks = ExamMark::with('exam.classroom:id,name,grade_level')
+            ->where('school_id', $school->id)
+            ->where('student_user_id', $student->id)
+            ->latest('created_at')
+            ->get();
+
+        $totalObtained = (int) $marks->sum('marks_obtained');
+        $totalMax = (int) $marks->sum(fn ($m) => $m->exam?->max_marks ?? 100);
+        $overallPct = $totalMax > 0 ? (int) round(($totalObtained / $totalMax) * 100) : 0;
+
+        return response()->json([
+            'school' => $school->only(['id', 'name', 'code', 'city', 'academic_year']),
+            'student' => $student->only(['id', 'name', 'email', 'grade_level']),
+            'overall_pct' => $overallPct,
+            'overall_grade' => ExamMark::computeGrade($totalObtained, max(1, $totalMax)),
+            'marks' => $marks,
+        ]);
     }
 }

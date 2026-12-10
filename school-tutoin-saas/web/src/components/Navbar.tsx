@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Bell,
   BookOpen,
   Building2,
   ChevronDown,
@@ -17,6 +18,17 @@ import {
 } from 'lucide-react';
 import { DEMO_ACCOUNTS, useAuth } from '@/context/AuthContext';
 import { type CurrencyCode, useCurrency } from '@/context/CurrencyContext';
+import { apiFetch } from '@/lib/api';
+
+interface NotificationItem {
+  id: number;
+  type: string;
+  title: string;
+  body: string;
+  action_url: string | null;
+  read_at: string | null;
+  created_at: string;
+}
 
 export function Navbar() {
   const { user, demoLogin, logout } = useAuth();
@@ -24,7 +36,39 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [switching, setSwitching] = useState(false);
+
+  const loadNotifications = async () => {
+    if (!user) return;
+    try {
+      const res = await apiFetch<{ unread_count: number; notifications: NotificationItem[] }>(
+        '/notifications'
+      );
+      setUnreadCount(res.unread_count);
+      setNotifications(res.notifications);
+    } catch {
+      // ignore if guest
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      loadNotifications();
+    } else {
+      setUnreadCount(0);
+      setNotifications([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  const markAllRead = async () => {
+    await apiFetch('/notifications/read-all', { method: 'POST' });
+    setUnreadCount(0);
+    setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || 'read' })));
+  };
 
   const navItems = [
     { href: '/student', label: 'Student Studio', icon: BookOpen },
@@ -105,6 +149,74 @@ export function Navbar() {
               ))}
             </select>
           </div>
+
+          {/* Live Notification Center Bell */}
+          {user && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  setSwitcherOpen(false);
+                  if (!notifOpen) loadNotifications();
+                }}
+                aria-label="Notifications"
+                className="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50 hover:text-indigo-700"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Notifications ({unreadCount} unread)
+                    </span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllRead}
+                        className="text-[11px] font-bold text-indigo-600 hover:underline"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2 max-h-72 space-y-2 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-400">
+                        You are all caught up!
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setNotifOpen(false);
+                            if (n.action_url) router.push(n.action_url);
+                          }}
+                          className={`block w-full rounded-xl p-2.5 text-left text-xs transition hover:bg-slate-50 ${
+                            !n.read_at ? 'bg-indigo-50/70' : 'bg-white'
+                          }`}
+                        >
+                          <div className="font-extrabold text-slate-900">{n.title}</div>
+                          <div className="mt-0.5 line-clamp-2 text-[11px] text-slate-600">
+                            {n.body}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 1-Click Qatar Demo Role Switcher */}
           <div className="relative">

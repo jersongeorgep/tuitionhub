@@ -10,6 +10,8 @@ use App\Models\Classroom;
 use App\Models\ClassroomEnrollment;
 use App\Models\ContentReview;
 use App\Models\DiaryEntry;
+use App\Models\Exam;
+use App\Models\ExamMark;
 use App\Models\FeeInvoice;
 use App\Models\Notice;
 use App\Models\Paragraph;
@@ -26,7 +28,9 @@ use App\Models\StudentChapterProgress;
 use App\Models\Subscription;
 use App\Models\Textbook;
 use App\Models\TextbookVersion;
+use App\Models\TimetableSlot;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\VocabularyNotebook;
 use App\Models\WordSpan;
 use App\Services\ChapterMediaGeneratorService;
@@ -1011,9 +1015,123 @@ class DatabaseSeeder extends Seeder
             ['school_id' => $dohaIntl->id, 'student_user_id' => $yusuf->id, 'title' => 'Term 2 Tuition & Digital Learning Fee'],
             [
                 'amount_inr' => 8500,
+                'discount_inr' => 500,
                 'currency' => 'QAR',
                 'due_date' => now()->addDays(14)->toDateString(),
                 'status' => 'pending',
+            ]
+        );
+
+        // Seed Weekly Qatar Sun–Thu Class Timetable for Year 4-A
+        $timetableRows = [
+            ['Sunday', '08:00 - 08:45', 'English', $teacher->name, 'Room 204', false],
+            ['Sunday', '09:00 - 09:45', 'Mathematics', 'Mr. Tariq Mansour', 'Room 204', false],
+            ['Sunday', '10:15 - 11:00', 'Science', 'Ms. Amina Farooq', 'Lab 1', false],
+            ['Monday', '08:00 - 08:45', 'Arabic', 'Ustadh Bilal Al-Naimi', 'Room 204', false],
+            ['Monday', '09:00 - 09:45', 'English', $teacher->name, 'Room 204', false],
+            ['Tuesday', '08:00 - 08:45', 'Science', 'Ms. Amina Farooq', 'Lab 1', false],
+            ['Tuesday', '09:00 - 09:45', 'Mathematics', 'Mr. Tariq Mansour', 'Room 204', false],
+            ['Wednesday', '08:00 - 08:45', 'English', $teacher->name, 'Room 204', false],
+            ['Wednesday', '10:15 - 11:00', 'Islamic Studies', 'Ustadh Bilal Al-Naimi', 'Room 204', false],
+            ['Thursday', '08:00 - 08:45', 'Science Revision', 'Ms. Amina Farooq', 'Lab 1', false],
+            ['Thursday', '09:00 - 09:45', 'Term 2 English Assessment', $teacher->name, 'Exam Hall A', true],
+        ];
+        foreach ($timetableRows as [$day, $time, $sub, $tName, $room, $isExam]) {
+            TimetableSlot::updateOrCreate(
+                [
+                    'school_id' => $dohaIntl->id,
+                    'classroom_id' => $year4A->id,
+                    'day_of_week' => $day,
+                    'period_time' => $time,
+                ],
+                [
+                    'subject' => $sub,
+                    'teacher_name' => $tName,
+                    'room' => $room,
+                    'is_exam_slot' => $isExam,
+                    'exam_date' => $isExam ? now()->addDays(10)->toDateString() : null,
+                ]
+            );
+        }
+
+        // Seed Term 1 Exams & Report Card Marks for Yusuf
+        $engExam = Exam::updateOrCreate(
+            ['school_id' => $dohaIntl->id, 'classroom_id' => $year4A->id, 'title' => 'Term 1 Reading & Vocabulary Assessment', 'subject' => 'English'],
+            [
+                'term' => 'Term 1',
+                'exam_date' => now()->subDays(10)->toDateString(),
+                'max_marks' => 100,
+                'passing_marks' => 40,
+                'status' => 'published',
+                'created_by_user_id' => $teacher->id,
+            ]
+        );
+        $sciExam = Exam::updateOrCreate(
+            ['school_id' => $dohaIntl->id, 'classroom_id' => $year4A->id, 'title' => 'Term 1 Plants & Sunlight Practical', 'subject' => 'Science'],
+            [
+                'term' => 'Term 1',
+                'exam_date' => now()->subDays(7)->toDateString(),
+                'max_marks' => 100,
+                'passing_marks' => 40,
+                'status' => 'published',
+                'created_by_user_id' => $teacher->id,
+            ]
+        );
+        $mathExam = Exam::updateOrCreate(
+            ['school_id' => $dohaIntl->id, 'classroom_id' => $year4A->id, 'title' => 'Term 1 Fractions & QAR Money Skills', 'subject' => 'Mathematics'],
+            [
+                'term' => 'Term 1',
+                'exam_date' => now()->subDays(4)->toDateString(),
+                'max_marks' => 100,
+                'passing_marks' => 40,
+                'status' => 'published',
+                'created_by_user_id' => $teacher->id,
+            ]
+        );
+
+        foreach ([
+            [$engExam, 92, 'Excellent contextual vocabulary mastery and pronunciation!'],
+            [$sciExam, 86, 'Strong understanding of photosynthesis and desert plant adaptation.'],
+            [$mathExam, 78, 'Good progress on fractions; keep practicing timed revision quizzes.'],
+        ] as [$examModel, $score, $remark]) {
+            ExamMark::updateOrCreate(
+                ['exam_id' => $examModel->id, 'student_user_id' => $yusuf->id],
+                [
+                    'school_id' => $dohaIntl->id,
+                    'marks_obtained' => $score,
+                    'grade' => ExamMark::computeGrade($score, $examModel->max_marks),
+                    'remarks' => $remark,
+                    'graded_by_user_id' => $teacher->id,
+                ]
+            );
+        }
+
+        // Seed Live In-App Notifications for Parent, Student & School Admin
+        UserNotification::firstOrCreate(
+            ['user_id' => $parent->id, 'title' => 'Term 1 Report Card Published for Yusuf'],
+            [
+                'school_id' => $dohaIntl->id,
+                'type' => 'exam',
+                'body' => 'Yusuf scored 92% in English, 86% in Science, and 78% in Mathematics. Open Parent Portal to view & print the report card.',
+                'action_url' => '/parent',
+            ]
+        );
+        UserNotification::firstOrCreate(
+            ['user_id' => $parent->id, 'title' => 'New Homework Assigned: English Year 4-A'],
+            [
+                'school_id' => $dohaIntl->id,
+                'type' => 'homework',
+                'body' => 'Please review and acknowledge Yusuf\'s reading homework due in 2 days.',
+                'action_url' => '/parent',
+            ]
+        );
+        UserNotification::firstOrCreate(
+            ['user_id' => $yusuf->id, 'title' => 'Welcome to Your Interactive Bookshelf!'],
+            [
+                'school_id' => $dohaIntl->id,
+                'type' => 'system',
+                'body' => 'Try the new Microphone Reading Practice & Adaptive Weak-Topic Quiz inside your Student Studio.',
+                'action_url' => '/student',
             ]
         );
 

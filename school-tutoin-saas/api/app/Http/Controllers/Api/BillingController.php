@@ -138,6 +138,65 @@ class BillingController extends Controller
         ]);
     }
 
+    public function startTrial(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'plan_code' => ['nullable', 'exists:plans,code'],
+            'student_user_id' => ['nullable', 'exists:users,id'],
+        ]);
+
+        $planCode = $validated['plan_code'] ?? 'student_plus';
+        $plan = Plan::where('code', $planCode)->where('audience', 'individual')->firstOrFail();
+        $studentId = $validated['student_user_id'] ?? $user->id;
+
+        $targetStudent = User::findOrFail($studentId);
+        $currentEnt = $this->entitlements->resolveForStudent($targetStudent);
+        if ($currentEnt['has_paid_access']) {
+            return response()->json([
+                'message' => 'Student already has active paid or school access.',
+                'entitlement' => $currentEnt,
+            ], 409);
+        }
+
+        $sub = Subscription::create([
+            'payer_user_id' => $user->id,
+            'student_user_id' => $studentId,
+            'plan_id' => $plan->id,
+            'status' => 'trialing',
+            'starts_at' => now(),
+            'ends_at' => now()->addDays(7),
+            'auto_renew' => false,
+            'provider' => 'trial',
+            'provider_subscription_id' => 'trial_'.Str::random(10),
+        ]);
+
+        AuditLog::record('billing.trial_started', $user->id, null, Subscription::class, $sub->id, ['days' => 7]);
+
+        return response()->json([
+            'subscription' => $sub->load('plan'),
+            'entitlement' => $this->entitlements->resolveForStudent($targetStudent),
+        ], 201);
+    }
+
+    public function cancelSubscription(Request $request, Subscription $subscription): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            $subscription->payer_user_id === $user->id || $subscription->student_user_id === $user->id || $user->role === 'platform_admin',
+            403
+        );
+
+        $subscription->update([
+            'auto_renew' => false,
+            'status' => 'cancelled',
+        ]);
+
+        AuditLog::record('billing.subscription_cancelled', $user->id, null, Subscription::class, $subscription->id);
+
+        return response()->json(['subscription' => $subscription->fresh('plan')]);
+    }
+
     private function activateSubscription(
         User $payer,
         int $studentId,

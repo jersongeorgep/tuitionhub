@@ -17,6 +17,34 @@ export default function PricingPage() {
     null
   );
   const [busyCode, setBusyCode] = useState<string | null>(null);
+  const [trialBusy, setTrialBusy] = useState(false);
+
+  const handleStartTrial = async () => {
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+    setTrialBusy(true);
+    setMessage(null);
+    try {
+      await apiFetch('/billing/start-trial', {
+        method: 'POST',
+        body: JSON.stringify({ plan_code: 'student_plus' }),
+      });
+      await refreshUser();
+      setMessage({
+        type: 'success',
+        text: '🎉 7-Day Free Trial activated! All Student Plus chapters, AI Study Buddy & Cartoon Videos are unlocked.',
+      });
+    } catch (err) {
+      setMessage({
+        type: 'info',
+        text: err instanceof ApiError ? err.message : 'Unable to start trial.',
+      });
+    } finally {
+      setTrialBusy(false);
+    }
+  };
 
   useEffect(() => {
     apiFetch<{ plans: Plan[] }>('/plans')
@@ -95,6 +123,29 @@ export default function PricingPage() {
           ))}
         </div>
       </div>
+
+      {/* 7-Day Free Trial Banner (Spec Page 9) */}
+      {user && !user.entitlement?.has_paid_access && (
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-violet-50 p-5 shadow-xs">
+          <div>
+            <div className="text-sm font-extrabold text-slate-900">
+              🎁 Try Student Plus Free for 7 Days — No Card Needed
+            </div>
+            <div className="text-xs text-slate-600">
+              Unlock every Cambridge, IB &amp; Qatar chapter, Cartoon Video, Audio Lesson &amp; AI
+              Study Buddy immediately.
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={trialBusy}
+            onClick={handleStartTrial}
+            className="btn-tactile rounded-2xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {trialBusy ? 'Activating Trial...' : 'Start 7-Day Free Trial'}
+          </button>
+        </div>
+      )}
 
       {user?.entitlement?.source === 'school_license' && (
         <div className="mx-auto flex max-w-3xl items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900">

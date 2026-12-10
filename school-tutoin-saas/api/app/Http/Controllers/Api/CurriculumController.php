@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Board;
 use App\Models\Chapter;
 use App\Models\DiaryEntry;
+use App\Models\Publisher;
+use App\Models\Question;
 use App\Models\QuizAttempt;
 use App\Models\StudentChapterProgress;
 use App\Models\Textbook;
@@ -29,6 +31,8 @@ class CurriculumController extends Controller
         $entitlement = $user ? $this->entitlements->resolveForStudent($user) : ['has_paid_access' => false, 'source' => 'guest', 'plan_name' => 'Guest Preview'];
 
         $boards = Board::query()->orderBy('name')->get(['id', 'name', 'code', 'region', 'description']);
+        $publishers = Publisher::query()->orderBy('name')->get(['id', 'name', 'code', 'license_type']);
+        $subjects = Textbook::query()->distinct()->orderBy('subject')->pluck('subject')->values();
 
         $textbooksQuery = Textbook::query()
             ->with([
@@ -41,11 +45,17 @@ class CurriculumController extends Controller
         if ($request->filled('board_id')) {
             $textbooksQuery->where('board_id', $request->integer('board_id'));
         }
+        if ($request->filled('publisher_id')) {
+            $textbooksQuery->where('publisher_id', $request->integer('publisher_id'));
+        }
         if ($request->filled('grade_level')) {
             $textbooksQuery->where('grade_level', $request->string('grade_level'));
         }
         if ($request->filled('subject')) {
             $textbooksQuery->where('subject', $request->string('subject'));
+        }
+        if ($request->filled('language')) {
+            $textbooksQuery->where('language', $request->string('language'));
         }
 
         $progressByChapter = $user
@@ -97,6 +107,8 @@ class CurriculumController extends Controller
 
         return response()->json([
             'boards' => $boards,
+            'publishers' => $publishers,
+            'subjects' => $subjects,
             'entitlement' => $entitlement,
             'textbooks' => $textbooks,
         ]);
@@ -324,6 +336,8 @@ class CurriculumController extends Controller
             ->limit(6)
             ->get();
 
+        $continueItem = $progress->first(fn ($p) => $p->completed_at === null) ?? $progress->first();
+
         return response()->json([
             'student' => [
                 'id' => $user->id,
@@ -341,8 +355,55 @@ class CurriculumController extends Controller
                     ? (int) round($progress->where('quiz_attempts_count', '>', 0)->avg('best_quiz_score_pct'))
                     : 0,
             ],
+            'continue_learning' => $continueItem ? [
+                'chapter_id' => $continueItem->chapter_id,
+                'title' => $continueItem->chapter?->title,
+                'paragraphs_read_count' => $continueItem->paragraphs_read_count,
+                'best_quiz_score_pct' => $continueItem->best_quiz_score_pct,
+                'last_accessed_at' => $continueItem->last_accessed_at?->toIso8601String(),
+            ] : null,
             'recent_progress' => $progress->take(5)->values(),
             'homework_due' => $homeworkDue,
+        ]);
+    }
+
+    public function adaptiveQuiz(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $progress = StudentChapterProgress::with('chapter:id,title')
+            ->where('student_user_id', $user->id)
+            ->orderBy('best_quiz_score_pct')
+            ->get();
+
+        $weakTopics = $progress->flatMap(fn ($p) => $p->weak_topics ?? [])->unique()->values()->all();
+        $priorityChapterIds = $progress->pluck('chapter_id')->all();
+
+        $questions = Question::with('chapter:id,title')
+            ->whereHas('chapter', fn ($q) => $q->where('review_status', 'published'))
+            ->when($priorityChapterIds !== [], fn ($q) => $q->whereIn('chapter_id', $priorityChapterIds))
+            ->limit(6)
+            ->get();
+
+        if ($questions->count() < 3) {
+            $questions = Question::with('chapter:id,title')
+                ->whereHas('chapter', fn ($q) => $q->where('review_status', 'published'))
+                ->limit(6)
+                ->get();
+        }
+
+        return response()->json([
+            'weak_topics' => $weakTopics,
+            'questions' => $questions->map(fn ($q) => [
+                'id' => $q->id,
+                'chapter_id' => $q->chapter_id,
+                'chapter_title' => $q->chapter?->title,
+                'question_type' => $q->question_type,
+                'prompt' => $q->prompt,
+                'options' => $q->options ?? [],
+                'correct_answer' => $q->correct_answer,
+                'explanation' => $q->explanation,
+                'difficulty' => $q->difficulty,
+            ])->values(),
         ]);
     }
 

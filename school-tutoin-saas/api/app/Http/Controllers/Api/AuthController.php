@@ -32,6 +32,7 @@ class AuthController extends Controller
             'preferred_language' => ['nullable', Rule::in(['en', 'ar', 'ml', 'hi'])],
             'school_name' => ['required_if:role,school_admin', 'nullable', 'string', 'max:160'],
             'school_city' => ['nullable', 'string', 'max:64'],
+            'parental_consent' => ['nullable', 'boolean'],
         ]);
 
         $user = User::create([
@@ -40,8 +41,9 @@ class AuthController extends Controller
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
             'phone' => $validated['phone'] ?? null,
-            'grade_level' => $validated['grade_level'] ?? ($validated['role'] === 'student' ? 'Class 4' : null),
-            'preferred_language' => $validated['preferred_language'] ?? 'ml',
+            'grade_level' => $validated['grade_level'] ?? ($validated['role'] === 'student' ? 'Year 4' : null),
+            'preferred_language' => $validated['preferred_language'] ?? 'ar',
+            'parental_consent_accepted_at' => ($validated['parental_consent'] ?? true) ? now() : null,
             'avatar_color' => match ($validated['role']) {
                 'school_admin' => 'emerald',
                 'parent' => 'rose',

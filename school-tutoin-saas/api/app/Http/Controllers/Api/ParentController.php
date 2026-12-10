@@ -4,17 +4,21 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
+use App\Models\DiaryAcknowledgement;
 use App\Models\DiaryEntry;
+use App\Models\ExamMark;
 use App\Models\FeeInvoice;
 use App\Models\Notice;
 use App\Models\ParentStudentLink;
 use App\Models\StudentChapterProgress;
+use App\Models\TimetableSlot;
 use App\Models\User;
 use App\Models\VocabularyNotebook;
 use App\Services\EntitlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class ParentController extends Controller
 {
@@ -27,7 +31,7 @@ class ParentController extends Controller
 
         $children = $parent->children()->get();
 
-        $childrenData = $children->map(function (User $child) {
+        $childrenData = $children->map(function (User $child) use ($parent) {
             $entitlement = $this->entitlements->resolveForStudent($child);
             $enrollments = $child->classroomEnrollments()->with(['school:id,name', 'classroom:id,name,grade_level'])->get();
             $schoolIds = $enrollments->pluck('school_id')->unique()->values();
@@ -46,10 +50,23 @@ class ParentController extends Controller
             $presentDays = $attendance->where('status', 'present')->count();
             $attendanceRate = $attendance->count() > 0 ? (int) round(($presentDays / $attendance->count()) * 100) : 100;
 
-            $homework = DiaryEntry::with(['teacher:id,name', 'chapter:id,title'])
+            $homework = DiaryEntry::with([
+                'teacher:id,name',
+                'chapter:id,title',
+                'acknowledgements' => fn ($q) => $q->where('parent_user_id', $parent->id),
+            ])
                 ->whereIn('classroom_id', $classroomIds)
                 ->latest('created_at')
-                ->limit(6)
+                ->limit(8)
+                ->get();
+
+            $examMarks = ExamMark::with(['exam.classroom:id,name,grade_level'])
+                ->where('student_user_id', $child->id)
+                ->latest('created_at')
+                ->get();
+
+            $timetable = TimetableSlot::whereIn('classroom_id', $classroomIds)
+                ->orderBy('period_time')
                 ->get();
 
             $notices = Notice::whereIn('school_id', $schoolIds)
@@ -121,6 +138,8 @@ class ParentController extends Controller
                 'homework' => $homework,
                 'notices' => $notices,
                 'fee_invoices' => $fees,
+                'exam_marks' => $examMarks,
+                'timetable' => $timetable,
             ];
         })->values();
 
@@ -144,7 +163,7 @@ class ParentController extends Controller
             'email' => ['required', 'email', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
             'grade_level' => ['required', 'string', 'max:32'],
-            'preferred_language' => ['nullable', 'in:en,ml,hi'],
+            'preferred_language' => ['nullable', 'in:en,ar,ml,hi'],
         ]);
 
         $student = User::create([
@@ -153,8 +172,9 @@ class ParentController extends Controller
             'password' => Hash::make($validated['password']),
             'role' => 'student',
             'grade_level' => $validated['grade_level'],
-            'preferred_language' => $validated['preferred_language'] ?? 'ml',
+            'preferred_language' => $validated['preferred_language'] ?? 'ar',
             'avatar_color' => 'sky',
+            'parental_consent_accepted_at' => now(),
         ]);
 
         ParentStudentLink::create([
@@ -165,5 +185,45 @@ class ParentController extends Controller
         ]);
 
         return response()->json(['child' => $student], 201);
+    }
+
+    public function acknowledgeDiary(Request $request, DiaryEntry $entry): JsonResponse
+    {
+        $parent = $request->user();
+        abort_unless(in_array($parent->role, ['parent', 'platform_admin'], true), 403);
+
+        $validated = $request->validate([
+            'student_user_id' => ['nullable', 'integer'],
+            'note' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $ack = DiaryAcknowledgement::updateOrCreate(
+            ['diary_entry_id' => $entry->id, 'parent_user_id' => $parent->id],
+            [
+                'student_user_id' => $validated['student_user_id'] ?? null,
+                'note' => $validated['note'] ?? 'Acknowledged by parent',
+                'acknowledged_at' => now(),
+            ]
+        );
+
+        return response()->json(['acknowledgement' => $ack], 201);
+    }
+
+    public function payFeeInvoice(Request $request, FeeInvoice $invoice): JsonResponse
+    {
+        $parent = $request->user();
+        abort_unless(in_array($parent->role, ['parent', 'platform_admin'], true), 403);
+
+        $isMyChild = $parent->role === 'platform_admin'
+            || $parent->children()->where('users.id', $invoice->student_user_id)->exists();
+        abort_unless($isMyChild, 403, 'You can only pay invoices belonging to your linked children.');
+
+        $invoice->update([
+            'status' => 'paid',
+            'paid_at' => now(),
+            'receipt_no' => $invoice->receipt_no ?: ('RCPT-FEE-'.$invoice->school_id.'-'.strtoupper(Str::random(6))),
+        ]);
+
+        return response()->json(['invoice' => $invoice->fresh('school:id,name')]);
     }
 }

@@ -14,6 +14,7 @@ import {
   GraduationCap,
   Heart,
   Plus,
+  Printer,
   Receipt,
   ShieldCheck,
   Sparkles,
@@ -80,6 +81,7 @@ interface ChildDashboard {
     description: string;
     due_date: string | null;
     chapter: { id: number; title: string } | null;
+    acknowledgements?: Array<{ id: number; acknowledged_at: string }>;
   }>;
   notices: Array<{
     id: number;
@@ -97,6 +99,22 @@ interface ChildDashboard {
     receipt_no: string | null;
     school: { name: string };
   }>;
+  exam_marks?: Array<{
+    id: number;
+    marks_obtained: number;
+    grade: string;
+    remarks: string | null;
+    exam: { title: string; subject: string; term: string; max_marks: number; exam_date: string };
+  }>;
+  timetable?: Array<{
+    id: number;
+    day_of_week: string;
+    period_time: string;
+    subject: string;
+    teacher_name: string | null;
+    room: string | null;
+    is_exam_slot: boolean;
+  }>;
 }
 
 const AVATAR_GRADIENTS = [
@@ -111,9 +129,24 @@ export default function ParentPortalPage() {
   const { formatMoney } = useCurrency();
   const [children, setChildren] = useState<ChildDashboard[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<'learning' | 'attendance_hw' | 'notices_fees'>(
-    'learning'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'learning' | 'attendance_hw' | 'exams_timetable' | 'notices_fees'
+  >('learning');
+
+  const handleAcknowledgeHomework = async (entryId: number, studentId: number) => {
+    await apiFetch(`/parent/diary/${entryId}/acknowledge`, {
+      method: 'POST',
+      body: JSON.stringify({ student_user_id: studentId, note: 'Reviewed & signed by parent' }),
+    });
+    setMsg('Homework acknowledged & signed!');
+    await loadDashboard();
+  };
+
+  const handlePayFee = async (invoiceId: number) => {
+    await apiFetch(`/parent/fees/${invoiceId}/pay`, { method: 'POST' });
+    setMsg('School fee paid! Official receipt generated.');
+    await loadDashboard();
+  };
   const [loading, setLoading] = useState(true);
   const [showAddChild, setShowAddChild] = useState(false);
   const [childForm, setChildForm] = useState({
@@ -528,36 +561,51 @@ export default function ParentPortalPage() {
           </div>
 
           {/* INTERACTIVE SECTION TABS */}
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ['learning', 'Chapter Progress & Mastery', GraduationCap],
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              {(
                 [
-                  'attendance_hw',
-                  `Attendance & Homework (${activeChild.homework.length})`,
-                  CalendarCheck,
-                ],
-                [
-                  'notices_fees',
-                  `School Notices & Fees (${activeChild.fee_invoices.length})`,
-                  CreditCard,
-                ],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`btn-tactile inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-extrabold transition sm:text-sm ${
-                  activeTab === id
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </button>
-            ))}
+                  ['learning', 'Chapter Progress & Mastery', GraduationCap],
+                  [
+                    'attendance_hw',
+                    `Attendance & Homework (${activeChild.homework.length})`,
+                    CalendarCheck,
+                  ],
+                  [
+                    'exams_timetable',
+                    `Report Card & Timetable (${activeChild.exam_marks?.length ?? 0})`,
+                    Award,
+                  ],
+                  [
+                    'notices_fees',
+                    `School Notices & Fees (${activeChild.fee_invoices.length})`,
+                    CreditCard,
+                  ],
+                ] as const
+              ).map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`btn-tactile inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-extrabold transition sm:text-sm ${
+                    activeTab === id
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-4 w-4" />
+              Print Weekly Report
+            </button>
           </div>
 
           {/* TAB 1: LEARNING PROGRESS, REVISION TOPICS & WORDS LEARNED */}
@@ -775,6 +823,115 @@ export default function ParentPortalPage() {
                         <p className="mt-1 text-xs leading-relaxed text-slate-600">
                           {hw.description}
                         </p>
+                        <div className="mt-3 flex items-center justify-between border-t border-amber-200/70 pt-2.5">
+                          {(hw.acknowledgements?.length ?? 0) > 0 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-extrabold text-emerald-800">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Acknowledged &amp; Signed by Parent
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleAcknowledgeHomework(hw.id, activeChild.id)}
+                              className="btn-tactile rounded-xl bg-slate-900 px-3.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-slate-800"
+                            >
+                              Acknowledge &amp; Sign Diary ✓
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2.5: EXAM REPORT CARDS & WEEKLY TIMETABLE */}
+          {activeTab === 'exams_timetable' && (
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      Academic Report Card — {activeChild.name}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Official published school examination marks &amp; teacher remarks
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-white"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Print
+                  </button>
+                </div>
+
+                {!activeChild.exam_marks || activeChild.exam_marks.length === 0 ? (
+                  <p className="text-sm text-slate-500">No published examination marks yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {activeChild.exam_marks.map((m) => (
+                      <div
+                        key={m.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 p-4"
+                      >
+                        <div>
+                          <div className="text-[10px] font-extrabold uppercase text-indigo-600">
+                            {m.exam.term} • {m.exam.subject}
+                          </div>
+                          <div className="text-sm font-extrabold text-slate-900">
+                            {m.exam.title}
+                          </div>
+                          {m.remarks && (
+                            <div className="mt-0.5 text-xs text-slate-600">{m.remarks}</div>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <div className="text-lg font-extrabold text-slate-950">
+                            {m.marks_obtained} / {m.exam.max_marks}
+                          </div>
+                          <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                            Grade {m.grade}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5 space-y-4">
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Weekly Class &amp; Exam Timetable
+                </h3>
+                {!activeChild.timetable || activeChild.timetable.length === 0 ? (
+                  <p className="text-sm text-slate-500">No class timetable scheduled yet.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {activeChild.timetable.map((slot) => (
+                      <div
+                        key={slot.id}
+                        className={`flex items-center justify-between rounded-2xl border p-3 text-xs ${
+                          slot.is_exam_slot
+                            ? 'border-rose-200 bg-rose-50'
+                            : 'border-slate-100 bg-slate-50/80'
+                        }`}
+                      >
+                        <div>
+                          <div className="font-extrabold text-slate-900">
+                            {slot.is_exam_slot ? '📝 ' : ''}
+                            {slot.subject}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {slot.day_of_week} • {slot.period_time}
+                          </div>
+                        </div>
+                        <span className="rounded-lg bg-white px-2.5 py-1 text-[10px] font-bold text-slate-600 shadow-xs">
+                          {slot.room || 'Room'}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -833,20 +990,33 @@ export default function ParentPortalPage() {
                             Due {inv.due_date.slice(0, 10)} • {inv.school.name}
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right space-y-1">
                           <div className="text-base font-extrabold text-slate-950">
                             {formatMoney(inv.amount_inr)}
                           </div>
-                          <span
-                            className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                              inv.status === 'paid'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {inv.status === 'paid' && <CheckCircle2 className="h-3 w-3" />}
-                            {inv.status}
-                          </span>
+                          {inv.status === 'paid' ? (
+                            <div className="flex flex-col items-end gap-1">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800">
+                                <CheckCircle2 className="h-3 w-3" />
+                                PAID • {inv.receipt_no || 'RECEIPT'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => window.print()}
+                                className="text-[10px] font-extrabold text-indigo-600 hover:underline"
+                              >
+                                Print Receipt
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handlePayFee(inv.id)}
+                              className="btn-tactile rounded-xl bg-emerald-600 px-3.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-700"
+                            >
+                              Pay Online Now
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}

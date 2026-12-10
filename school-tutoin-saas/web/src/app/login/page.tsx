@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Lock, Mail, School, User as UserIcon } from 'lucide-react';
 import { DEMO_ACCOUNTS, useAuth } from '@/context/AuthContext';
@@ -214,6 +215,19 @@ export default function LoginPage() {
                 />
               </div>
             </div>
+
+            {mode === 'register' && (
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                <input type="checkbox" required defaultChecked className="mt-0.5" />
+                <span>
+                  I confirm parental/guardian authorization (for learners under 18) and agree to the{' '}
+                  <Link href="/legal" className="font-bold text-indigo-600 hover:underline">
+                    Child Safety, Privacy Policy &amp; Terms of Service
+                  </Link>
+                  .
+                </span>
+              </label>
+            )}
 
             <button
               type="submit"

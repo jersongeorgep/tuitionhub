@@ -95,6 +95,19 @@ export default function StudentStudioPage() {
       words_tapped_total: number;
       avg_quiz_score_pct: number;
     };
+    continue_learning?: {
+      chapter_id: number;
+      title: string;
+      paragraphs_read_count: number;
+      best_quiz_score_pct: number;
+      last_accessed_at: string | null;
+    } | null;
+    recent_progress?: Array<{
+      id: number;
+      chapter_id: number;
+      best_quiz_score_pct: number;
+      chapter?: { id: number; title: string };
+    }>;
     homework_due: Array<{
       id: number;
       title: string;
@@ -106,12 +119,40 @@ export default function StudentStudioPage() {
     }>;
   } | null>(null);
   const [boards, setBoards] = useState<Array<{ id: number; name: string }>>([]);
+  const [publishers, setPublishers] = useState<Array<{ id: number; name: string }>>([]);
+  const [subjects, setSubjects] = useState<string[]>([]);
   const [textbooks, setTextbooks] = useState<CatalogTextbook[]>([]);
   const [vocab, setVocab] = useState<VocabEntry[]>([]);
   const [selectedBoard, setSelectedBoard] = useState<string>('');
+  const [selectedPublisher, setSelectedPublisher] = useState<string>('');
   const [selectedGrade, setSelectedGrade] = useState<string>('');
+  const [selectedSubject, setSelectedSubject] = useState<string>('');
   const [speakingVocabId, setSpeakingVocabId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Adaptive Weak-Topic Quiz state
+  const [adaptiveOpen, setAdaptiveOpen] = useState(false);
+  const [adaptiveData, setAdaptiveData] = useState<{
+    weak_topics: string[];
+    questions: Array<{
+      id: number;
+      chapter_title: string;
+      prompt: string;
+      options: string[];
+      correct_answer: string;
+      explanation: string | null;
+    }>;
+  } | null>(null);
+  const [adaptiveAnswers, setAdaptiveAnswers] = useState<Record<number, string>>({});
+  const [adaptiveSubmitted, setAdaptiveSubmitted] = useState(false);
+
+  const openAdaptiveQuiz = async () => {
+    setAdaptiveOpen(true);
+    setAdaptiveSubmitted(false);
+    setAdaptiveAnswers({});
+    const res = await apiFetch<typeof adaptiveData>('/student/adaptive-quiz');
+    setAdaptiveData(res);
+  };
 
   useEffect(() => {
     if (authLoading) return;
@@ -125,17 +166,24 @@ export default function StudentStudioPage() {
       try {
         const params = new URLSearchParams();
         if (selectedBoard) params.set('board_id', selectedBoard);
+        if (selectedPublisher) params.set('publisher_id', selectedPublisher);
         if (selectedGrade) params.set('grade_level', selectedGrade);
+        if (selectedSubject) params.set('subject', selectedSubject);
 
         const [dashRes, catRes, vocabRes] = await Promise.all([
           apiFetch<typeof dashboard>('/student/dashboard'),
-          apiFetch<{ boards: Array<{ id: number; name: string }>; textbooks: CatalogTextbook[] }>(
-            `/student/catalog?${params.toString()}`
-          ),
+          apiFetch<{
+            boards: Array<{ id: number; name: string }>;
+            publishers?: Array<{ id: number; name: string }>;
+            subjects?: string[];
+            textbooks: CatalogTextbook[];
+          }>(`/student/catalog?${params.toString()}`),
           apiFetch<{ entries: VocabEntry[] }>('/student/vocabulary'),
         ]);
         setDashboard(dashRes);
         setBoards(catRes.boards);
+        setPublishers(catRes.publishers ?? []);
+        setSubjects(catRes.subjects ?? []);
         setTextbooks(catRes.textbooks);
         setVocab(vocabRes.entries);
       } finally {
@@ -143,7 +191,7 @@ export default function StudentStudioPage() {
       }
     };
     load();
-  }, [user, authLoading, selectedBoard, selectedGrade]);
+  }, [user, authLoading, selectedBoard, selectedPublisher, selectedGrade, selectedSubject]);
 
   if (!authLoading && !user) {
     return (
@@ -276,6 +324,158 @@ export default function StudentStudioPage() {
         </div>
       </div>
 
+      {/* Continue Learning + Adaptive Weak-Topic Quiz Row (Spec Pages 7 & 11) */}
+      <section className="grid gap-4 lg:grid-cols-12">
+        {dashboard?.continue_learning && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-violet-50 p-5 shadow-xs lg:col-span-7">
+            <div>
+              <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-800">
+                ▶ Continue Learning
+              </span>
+              <h2 className="mt-1.5 text-lg font-extrabold text-slate-900">
+                {dashboard.continue_learning.title}
+              </h2>
+              <p className="text-xs text-slate-600">
+                Paragraphs read: {dashboard.continue_learning.paragraphs_read_count} • Best Quiz:{' '}
+                {dashboard.continue_learning.best_quiz_score_pct}%
+              </p>
+            </div>
+            <Link
+              href={`/student/chapters/${dashboard.continue_learning.chapter_id}`}
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-5 py-3 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700"
+            >
+              Resume Lesson
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        )}
+
+        <div
+          className={`flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-5 shadow-xs ${
+            dashboard?.continue_learning ? 'lg:col-span-5' : 'lg:col-span-12'
+          }`}
+        >
+          <div>
+            <span className="rounded-full bg-emerald-100 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+              🎯 Adaptive AI Revision
+            </span>
+            <h2 className="mt-1.5 text-base font-extrabold text-slate-900">
+              Weak-Topic Smart Quiz
+            </h2>
+            <p className="text-xs text-slate-600">
+              Targeted practice questions from topics that need extra revision.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openAdaptiveQuiz}
+            className="btn-tactile rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+          >
+            Start Adaptive Quiz
+          </button>
+        </div>
+      </section>
+
+      {/* Adaptive Weak-Topic Quiz Inline Modal */}
+      {adaptiveOpen && (
+        <section className="rounded-3xl border-2 border-emerald-400 bg-white p-6 shadow-lg space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-lg font-extrabold text-slate-900">
+                🎯 Adaptive Weak-Topic Revision Quiz
+              </h3>
+              {adaptiveData?.weak_topics?.length ? (
+                <p className="text-xs text-slate-600">
+                  Focus areas: {adaptiveData.weak_topics.join(' • ')}
+                </p>
+              ) : (
+                <p className="text-xs text-slate-600">
+                  Smart revision mix selected from your curriculum chapters
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setAdaptiveOpen(false)}
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              Close
+            </button>
+          </div>
+
+          {!adaptiveData ? (
+            <div className="py-6 text-center text-xs text-slate-500">Building adaptive quiz...</div>
+          ) : (
+            <div className="space-y-4">
+              {adaptiveData.questions.map((q, idx) => {
+                const picked = adaptiveAnswers[q.id];
+                const correct =
+                  adaptiveSubmitted &&
+                  picked?.trim().toLowerCase() === q.correct_answer.trim().toLowerCase();
+                return (
+                  <div key={q.id} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="text-[10px] font-extrabold uppercase text-indigo-600">
+                      Q{idx + 1} • {q.chapter_title}
+                    </div>
+                    <div className="mt-1 text-sm font-extrabold text-slate-900">{q.prompt}</div>
+                    {q.options?.length > 0 ? (
+                      <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                        {q.options.map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() =>
+                              setAdaptiveAnswers((prev) => ({ ...prev, [q.id]: opt }))
+                            }
+                            className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                              picked === opt
+                                ? 'border-indigo-600 bg-indigo-50 text-indigo-900'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        value={picked || ''}
+                        onChange={(e) =>
+                          setAdaptiveAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        }
+                        placeholder="Type your answer..."
+                        className="mt-2.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                      />
+                    )}
+                    {adaptiveSubmitted && (
+                      <div
+                        className={`mt-2 rounded-xl px-3 py-2 text-xs font-bold ${
+                          correct
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        {correct
+                          ? `✓ Correct! ${q.explanation || ''}`
+                          : `✗ Correct answer: ${q.correct_answer}. ${q.explanation || ''}`}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setAdaptiveSubmitted(true)}
+                className="btn-tactile rounded-2xl bg-indigo-600 px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700"
+              >
+                Check Adaptive Quiz Score
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* School Homework Due Banner */}
       {dashboard && dashboard.homework_due.length > 0 && (
         <section className="rounded-3xl border-2 border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/70 p-6 shadow-xs">
@@ -331,10 +531,22 @@ export default function StudentStudioPage() {
               onChange={(e) => setSelectedBoard(e.target.value)}
               className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs"
             >
-              <option value="">All Boards</option>
+              <option value="">All Syllabi / Boards</option>
               {boards.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={selectedPublisher}
+              onChange={(e) => setSelectedPublisher(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs"
+            >
+              <option value="">All Publications</option>
+              {publishers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
                 </option>
               ))}
             </select>
@@ -347,6 +559,18 @@ export default function StudentStudioPage() {
               <option value="Year 4">Year 4</option>
               <option value="Grade 5">Grade 5</option>
               <option value="Grade 8">Grade 8</option>
+            </select>
+            <select
+              value={selectedSubject}
+              onChange={(e) => setSelectedSubject(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs"
+            >
+              <option value="">All Subjects</option>
+              {subjects.map((sub) => (
+                <option key={sub} value={sub}>
+                  {sub}
+                </option>
+              ))}
             </select>
           </div>
         </div>

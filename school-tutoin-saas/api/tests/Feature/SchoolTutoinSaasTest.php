@@ -315,4 +315,84 @@ class SchoolTutoinSaasTest extends TestCase
             ->assertJsonPath('pipeline_summary.subject', 'Geography')
             ->assertJsonPath('chapter.review_status', 'in_review');
     }
+
+    public function test_web_v1_school_timetable_exams_report_card_parent_ack_notifications_and_trial(): void
+    {
+        $dohaIntl = School::where('slug', 'doha-international-academy')->firstOrFail();
+        $principal = User::where('email', 'principal@dohaintl.edu.qa')->firstOrFail();
+        $yusuf = User::where('email', 'yusuf.student@example.qa')->firstOrFail();
+        $parent = User::where('email', 'khalid.parent@example.qa')->firstOrFail();
+        $omar = User::where('email', 'omar.free@example.qa')->firstOrFail();
+
+        Sanctum::actingAs($principal);
+
+        // 1. Timetable listing & slot creation
+        $this->getJson("/api/v1/schools/{$dohaIntl->id}/timetable")
+            ->assertOk()
+            ->assertJsonStructure(['slots']);
+
+        $classroomId = \App\Models\Classroom::where('school_id', $dohaIntl->id)->firstOrFail()->id;
+        $slotRes = $this->postJson("/api/v1/schools/{$dohaIntl->id}/timetable", [
+            'classroom_id' => $classroomId,
+            'day_of_week' => 'Sunday',
+            'period_time' => '11:15 - 12:00',
+            'subject' => 'Computer Science',
+            'room' => 'ICT Lab',
+        ])->assertCreated();
+        $this->deleteJson("/api/v1/schools/{$dohaIntl->id}/timetable/{$slotRes->json('slot.id')}")->assertOk();
+
+        // 2. Exam creation, marks entry, automatic notification, & report card
+        $examRes = $this->postJson("/api/v1/schools/{$dohaIntl->id}/exams", [
+            'classroom_id' => $classroomId,
+            'title' => 'Midterm Science Quiz',
+            'term' => 'Term 2',
+            'subject' => 'Science',
+            'exam_date' => now()->toDateString(),
+            'max_marks' => 100,
+            'passing_marks' => 40,
+        ])->assertCreated();
+
+        $examId = $examRes->json('exam.id');
+        $this->postJson("/api/v1/schools/{$dohaIntl->id}/exams/{$examId}/marks", [
+            'entries' => [
+                ['student_user_id' => $yusuf->id, 'marks_obtained' => 94, 'remarks' => 'Outstanding'],
+            ],
+        ])->assertCreated();
+
+        $this->getJson("/api/v1/schools/{$dohaIntl->id}/exams/report-card/{$yusuf->id}")
+            ->assertOk()
+            ->assertJsonStructure(['overall_pct', 'overall_grade', 'marks']);
+
+        // 3. Parent notifications, diary acknowledgement & online fee payment
+        Sanctum::actingAs($parent);
+        $this->getJson('/api/v1/notifications')
+            ->assertOk()
+            ->assertJsonPath('unread_count', fn ($v) => $v >= 1);
+        $this->postJson('/api/v1/notifications/read-all')->assertOk();
+
+        $diary = \App\Models\DiaryEntry::firstOrFail();
+        $this->postJson("/api/v1/parent/diary/{$diary->id}/acknowledge", [
+            'student_user_id' => $yusuf->id,
+            'note' => 'Reviewed with Yusuf',
+        ])->assertCreated();
+
+        $invoice = \App\Models\FeeInvoice::where('student_user_id', $yusuf->id)->firstOrFail();
+        $this->postJson("/api/v1/parent/fees/{$invoice->id}/pay")
+            ->assertOk()
+            ->assertJsonPath('invoice.status', 'paid');
+
+        // 4. Student Adaptive Quiz & Free Trial
+        Sanctum::actingAs($omar);
+        $this->getJson('/api/v1/student/adaptive-quiz')
+            ->assertOk()
+            ->assertJsonStructure(['weak_topics', 'questions']);
+
+        $trialRes = $this->postJson('/api/v1/billing/start-trial', ['plan_code' => 'student_plus'])
+            ->assertCreated()
+            ->assertJsonPath('subscription.status', 'trialing');
+
+        $this->postJson("/api/v1/billing/subscriptions/{$trialRes->json('subscription.id')}/cancel")
+            ->assertOk()
+            ->assertJsonPath('subscription.status', 'cancelled');
+    }
 }

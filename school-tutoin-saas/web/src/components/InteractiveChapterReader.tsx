@@ -16,6 +16,7 @@ import {
   Headphones,
   Layers,
   Lightbulb,
+  Mic,
   NotebookPen,
   Pause,
   Play,
@@ -100,9 +101,21 @@ export function InteractiveChapterReader({ chapter }: Props) {
   >('reader');
   const [activeAudioTrackIdx, setActiveAudioTrackIdx] = useState<number | null>(null);
   const [audioRate, setAudioRate] = useState<number>(1.0);
-  const [practiceMode, setPracticeMode] = useState<'quiz' | 'listening' | 'match' | 'blitz'>(
-    'quiz'
+  const [practiceMode, setPracticeMode] = useState<
+    'quiz' | 'listening' | 'match' | 'blitz' | 'speaking'
+  >('quiz');
+  const [uxBand, setUxBand] = useState<'kids' | 'standard' | 'exam'>(
+    chapter.textbook?.grade_band === 'secondary'
+      ? 'exam'
+      : chapter.textbook?.grade_band === 'primary'
+      ? 'kids'
+      : 'standard'
   );
+  const [micIndex, setMicIndex] = useState(0);
+  const [micListening, setMicListening] = useState(false);
+  const [micTranscript, setMicTranscript] = useState('');
+  const [micAccuracy, setMicAccuracy] = useState<number | null>(null);
+  const [micError, setMicError] = useState<string | null>(null);
 
   const allSpans = useMemo(
     () => chapter.paragraphs.flatMap((p) => p.word_spans),
@@ -427,6 +440,61 @@ export function InteractiveChapterReader({ chapter }: Props) {
     return segments;
   };
 
+  const handleStartMicReading = () => {
+    setMicError(null);
+    setMicTranscript('');
+    setMicAccuracy(null);
+    const targetSentence = (chapter.paragraphs[micIndex]?.body_text || '')
+      .split(/[.!?]/)[0]
+      ?.trim() || chapter.title;
+
+    const SpeechRec =
+      (window as unknown as Record<string, unknown>).SpeechRecognition ||
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setMicError('Speech Recognition is supported in Chrome / Edge desktop & Android browsers.');
+      return;
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rec = new (SpeechRec as any)();
+    rec.lang = 'en-GB';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setMicListening(true);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rec.onresult = (event: any) => {
+      const spoken = String(event.results?.[0]?.[0]?.transcript || '').trim();
+      setMicTranscript(spoken);
+      const targetWords = targetSentence
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, '')
+        .split(/\s+/)
+        .filter(Boolean);
+      const spokenSet = new Set(
+        spoken
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, '')
+          .split(/\s+/)
+          .filter(Boolean)
+      );
+      const matched = targetWords.filter((w) => spokenSet.has(w)).length;
+      const pct = targetWords.length > 0 ? Math.round((matched / targetWords.length) * 100) : 100;
+      setMicAccuracy(pct);
+      setMicListening(false);
+      showReward(`🎙️ Reading Score: ${pct}% (+${Math.max(10, Math.round(pct / 3))} XP)!`);
+    };
+
+    rec.onerror = () => {
+      setMicListening(false);
+      setMicError('Could not capture audio. Please allow microphone permission and try again.');
+    };
+    rec.onend = () => setMicListening(false);
+    rec.start();
+  };
+
   const wordVisual = selectedSpan ? getWordVisual(selectedSpan.lemma) : null;
 
   return (
@@ -450,6 +518,34 @@ export function InteractiveChapterReader({ chapter }: Props) {
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
 
           <div className="absolute right-4 top-4 flex flex-wrap items-center gap-2">
+            {/* Age-Band Adaptive UX Switcher (Spec Pages 4 & 13) */}
+            <div className="hidden items-center rounded-xl bg-slate-950/75 p-1 text-[11px] font-extrabold text-white backdrop-blur-md sm:flex">
+              {(
+                [
+                  ['kids', '🧸 Kids (LKG–2)'],
+                  ['standard', '📘 Standard (3–8)'],
+                  ['exam', '🎓 Exam (9–12)'],
+                ] as const
+              ).map(([b, lbl]) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => {
+                    setUxBand(b);
+                    if (b === 'kids') setFontScale(1.25);
+                    else if (b === 'exam') {
+                      setFontScale(1.0);
+                      setActiveTab('notes');
+                    } else setFontScale(1.0);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    uxBand === b ? 'bg-amber-400 text-slate-950' : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => setFontScale((s) => Math.max(0.85, Number((s - 0.1).toFixed(2))))}
@@ -1125,14 +1221,15 @@ export function InteractiveChapterReader({ chapter }: Props) {
       {/* TAB 3: INTERACTIVE PRACTICE ARENA (4 MODES!) */}
       {activeTab === 'practice' && (
         <div className="space-y-5">
-          {/* Practice Mode Sub-Switcher */}
-          <div className="grid gap-3 sm:grid-cols-4">
+          {/* Practice Mode Sub-Switcher (5 Modes incl. Mic Reading Practice) */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {(
               [
                 ['quiz', 'Chapter Quiz', 'MCQs & Fill-in-Blank', ClipboardList],
                 ['listening', 'Listening Exercise', 'Hear & Identify Word', Headphones],
-                ['match', 'Match the Pairs', 'English ↔ Malayalam', Gamepad2],
+                ['match', 'Match the Pairs', 'English ↔ Multilingual', Gamepad2],
                 ['blitz', 'Timed Revision Blitz', '60s Speed Challenge', Timer],
+                ['speaking', 'Read Aloud (Mic)', 'Speech Recognition', Mic],
               ] as const
             ).map(([mode, title, sub, Icon]) => (
               <button
@@ -1548,6 +1645,99 @@ export function InteractiveChapterReader({ chapter }: Props) {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* MODE E: MICROPHONE READING PRACTICE (SPEECH RECOGNITION — SPEC PAGE 7) */}
+          {practiceMode === 'speaking' && (
+            <div className="rounded-[2rem] border-2 border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-emerald-50 p-6 shadow-sm sm:p-8 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-extrabold text-indigo-800">
+                    🎙️ Speech Recognition Reading Practice
+                  </span>
+                  <h2 className="mt-2 text-xl font-extrabold text-slate-900">
+                    Read Aloud &amp; Check Pronunciation
+                  </h2>
+                </div>
+                <div className="flex gap-2">
+                  {chapter.paragraphs.map((p, idx) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setMicIndex(idx);
+                        setMicTranscript('');
+                        setMicAccuracy(null);
+                      }}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-extrabold ${
+                        micIndex === idx
+                          ? 'bg-indigo-600 text-white'
+                          : 'border border-slate-200 bg-white text-slate-700'
+                      }`}
+                    >
+                      Sentence {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-indigo-200 bg-white p-6 text-center shadow-xs">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Read this sentence clearly into your microphone:
+                </div>
+                <p className="mt-3 text-xl font-extrabold leading-relaxed text-slate-900">
+                  &ldquo;
+                  {(chapter.paragraphs[micIndex]?.body_text || '')
+                    .split(/[.!?]/)[0]
+                    ?.trim() || chapter.title}
+                  .&rdquo;
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakText(
+                        (chapter.paragraphs[micIndex]?.body_text || '').split(/[.!?]/)[0] ||
+                          chapter.title,
+                        0.85
+                      )
+                    }
+                    className="btn-tactile inline-flex items-center gap-2 rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-5 py-3 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    <Volume2 className="h-4 w-4" />
+                    Hear Model Pronunciation First
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStartMicReading}
+                    disabled={micListening}
+                    className={`btn-tactile inline-flex items-center gap-2 rounded-2xl px-6 py-3 text-xs font-extrabold text-white shadow-md ${
+                      micListening
+                        ? 'animate-pulse bg-rose-600'
+                        : 'bg-indigo-600 hover:bg-indigo-700'
+                    }`}
+                  >
+                    <Mic className="h-4 w-4" />
+                    {micListening ? 'Listening... Speak Now!' : 'Tap Mic & Read Aloud'}
+                  </button>
+                </div>
+              </div>
+
+              {micError && (
+                <div className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">
+                  {micError}
+                </div>
+              )}
+
+              {micAccuracy !== null && (
+                <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-5 text-center">
+                  <div className="text-3xl font-extrabold text-emerald-700">{micAccuracy}% Match</div>
+                  <p className="mt-1 text-xs font-semibold text-slate-700">
+                    You said: &ldquo;{micTranscript}&rdquo;
+                  </p>
                 </div>
               )}
             </div>
