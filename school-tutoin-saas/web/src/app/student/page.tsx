@@ -161,6 +161,13 @@ export default function StudentStudioPage() {
       const sp = new URLSearchParams(window.location.search);
       const q = sp.get('q');
       if (q) setSearchQuery(q);
+
+      const onNavSearch = (ev: Event) => {
+        const custom = ev as CustomEvent<string>;
+        setSearchQuery(typeof custom.detail === 'string' ? custom.detail : '');
+      };
+      window.addEventListener('school-tutoin-search', onNavSearch);
+      return () => window.removeEventListener('school-tutoin-search', onNavSearch);
     }
   }, []);
 

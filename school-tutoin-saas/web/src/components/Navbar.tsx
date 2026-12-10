@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import { DEMO_ACCOUNTS, useAuth } from '@/context/AuthContext';
 import { type CurrencyCode, useCurrency } from '@/context/CurrencyContext';
@@ -39,10 +40,26 @@ export function Navbar() {
   const router = useRouter();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [switching, setSwitching] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 40);
+    }
+  }, [searchOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSearchOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const loadNotifications = async () => {
     if (!user) return;
@@ -94,16 +111,25 @@ export function Navbar() {
     }
   };
 
+  const runSearchQuery = (term: string) => {
+    const q = term.trim();
+    setQuickSearch(q);
+    setSearchOpen(false);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('school-tutoin-search', { detail: q }));
+    }
+    router.push(q ? `/student?q=${encodeURIComponent(q)}` : '/student');
+  };
+
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = quickSearch.trim();
-    router.push(q ? `/student?q=${encodeURIComponent(q)}` : '/student');
+    runSearchQuery(quickSearch);
   };
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 shadow-[0_1px_12px_rgba(15,23,42,0.05)] backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
-        {/* Left: Brand + YouTube-style Quick Search Pill */}
+        {/* Left: Clean Brand */}
         <div className="flex items-center gap-3">
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-pink-500 text-white shadow-md shadow-indigo-500/20">
@@ -121,17 +147,6 @@ export function Navbar() {
               </div>
             </div>
           </Link>
-
-          <form onSubmit={handleQuickSearch} className="relative hidden xl:block">
-            <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={quickSearch}
-              onChange={(e) => setQuickSearch(e.target.value)}
-              placeholder="Search chapters, words, subjects..."
-              className="w-60 rounded-full border border-slate-200 bg-slate-100/90 py-2 pl-9 pr-4 text-xs font-semibold text-slate-800 transition focus:w-72 focus:border-indigo-400 focus:bg-white focus:outline-none"
-            />
-          </form>
         </div>
 
         {/* Center: Facebook-Style Familiar Icon-Tab Bar with Active Bottom Indicator */}
@@ -179,6 +194,25 @@ export function Navbar() {
             </select>
           </div>
 
+          {/* Search Icon Button Right Near Notification Bell */}
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => !v);
+              setNotifOpen(false);
+              setSwitcherOpen(false);
+            }}
+            aria-label="Toggle search bar"
+            title="Search chapters, words, subjects"
+            className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
+              searchOpen
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700'
+            }`}
+          >
+            {searchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+          </button>
+
           {user && (
             <div className="relative">
               <button
@@ -186,6 +220,7 @@ export function Navbar() {
                 onClick={() => {
                   setNotifOpen((v) => !v);
                   setSwitcherOpen(false);
+                  setSearchOpen(false);
                   if (!notifOpen) loadNotifications();
                 }}
                 aria-label="Notifications"
@@ -314,6 +349,79 @@ export function Navbar() {
           )}
         </div>
       </div>
+
+      {/* POPUP SEARCH BAR BELOW MENU BAR */}
+      {searchOpen && (
+        <div className="animate-pop-in border-t border-slate-200/80 bg-white/98 px-4 py-3.5 shadow-xl backdrop-blur-xl sm:px-6">
+          <div className="mx-auto max-w-3xl space-y-2.5">
+            <form onSubmit={handleQuickSearch} className="relative flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-4 top-3 h-4 w-4 text-indigo-500" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={quickSearch}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setQuickSearch(val);
+                    if (pathname === '/student' && typeof window !== 'undefined') {
+                      window.dispatchEvent(new CustomEvent('school-tutoin-search', { detail: val }));
+                    }
+                  }}
+                  placeholder="Search chapters, subjects, words, Cambridge, IB, Science, English..."
+                  className="w-full rounded-full border-2 border-indigo-200 bg-slate-50 py-2.5 pl-11 pr-10 text-sm font-semibold text-slate-900 transition focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+                {quickSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickSearch('');
+                      if (pathname === '/student' && typeof window !== 'undefined') {
+                        window.dispatchEvent(new CustomEvent('school-tutoin-search', { detail: '' }));
+                      }
+                      searchInputRef.current?.focus();
+                    }}
+                    className="absolute right-3 top-2.5 rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                className="btn-tactile rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700"
+              >
+                Search
+              </button>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                className="rounded-full bg-slate-100 p-2.5 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                aria-label="Close search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </form>
+
+            {/* Quick Suggestion Chips */}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-extrabold text-slate-400">Quick search:</span>
+              {['Photosynthesis', 'Doha Pearl Garden', 'Savings Bank', 'Science', 'English', 'Year 4'].map(
+                (term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => runSearchQuery(term)}
+                    className="rounded-full bg-slate-100 px-3 py-1 font-bold text-slate-700 transition hover:bg-indigo-100 hover:text-indigo-800"
+                  >
+                    {term}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
