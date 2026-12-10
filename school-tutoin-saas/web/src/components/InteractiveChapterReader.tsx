@@ -13,6 +13,7 @@ import {
   FileText,
   Film,
   Gamepad2,
+  Hash,
   Headphones,
   Layers,
   Lightbulb,
@@ -26,12 +27,15 @@ import {
   Sparkles,
   Star,
   Timer,
+  UserCheck,
   Volume2,
   X,
 } from 'lucide-react';
 import { apiAssetUrl, apiFetch, speakText, stopSpeaking } from '@/lib/api';
 import { SoundWave } from '@/components/SoundWave';
 import { CartoonVideoPlayer } from '@/components/CartoonVideoPlayer';
+import { VirtualTeacherSpeaker } from '@/components/VirtualTeacherSpeaker';
+import { NumberMemoryTrainer } from '@/components/NumberMemoryTrainer';
 import type { ChapterDetail, Paragraph, WordSpan } from '@/lib/types';
 
 interface Props {
@@ -97,7 +101,16 @@ function getWordVisual(lemma: string): { emoji: string; label: string; bg: strin
 
 export function InteractiveChapterReader({ chapter }: Props) {
   const [activeTab, setActiveTab] = useState<
-    'reader' | 'cartoon' | 'audio' | 'notes' | 'tutor' | 'practice' | 'flashcards' | 'worksheet'
+    | 'reader'
+    | 'speaker'
+    | 'cartoon'
+    | 'audio'
+    | 'notes'
+    | 'numbers'
+    | 'tutor'
+    | 'practice'
+    | 'flashcards'
+    | 'worksheet'
   >('reader');
   const [activeAudioTrackIdx, setActiveAudioTrackIdx] = useState<number | null>(null);
   const [audioRate, setAudioRate] = useState<number>(1.0);
@@ -616,9 +629,11 @@ export function InteractiveChapterReader({ chapter }: Props) {
             {(
               [
                 ['reader', 'Interactive Reader', BookOpen],
+                ['speaker', 'Live Concept Speaker', UserCheck],
                 ['cartoon', 'Cartoon Video', Film],
                 ['audio', 'Audio Lesson', Headphones],
                 ['notes', 'Study Notes', NotebookPen],
+                ['numbers', `Years & Numbers (${chapter.number_facts?.length ?? 0})`, Hash],
                 ['tutor', 'AI Study Buddy', Bot],
                 ['practice', 'Practice & Games', Gamepad2],
                 ['flashcards', `3D Flashcards (${chapter.flashcards.length})`, Layers],
@@ -646,6 +661,18 @@ export function InteractiveChapterReader({ chapter }: Props) {
           </div>
         </div>
       </div>
+
+      {/* TAB: LIVE CONCEPT SPEAKER (HUMAN PRESENTER + GOOGLE NATURAL VOICE) */}
+      {activeTab === 'speaker' && <VirtualTeacherSpeaker chapter={chapter} />}
+
+      {/* TAB: YEARS & NUMBERS MEMORY TRAINER */}
+      {activeTab === 'numbers' && (
+        <NumberMemoryTrainer
+          facts={chapter.number_facts ?? []}
+          chapterTitle={chapter.title}
+          onReward={showReward}
+        />
+      )}
 
       {/* TAB 1: INTERACTIVE CHAPTER READER */}
       {activeTab === 'reader' && (

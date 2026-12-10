@@ -36,6 +36,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/student/dashboard', [CurriculumController::class, 'studentDashboard']);
         Route::get('/student/catalog', [CurriculumController::class, 'catalog']);
         Route::get('/student/adaptive-quiz', [CurriculumController::class, 'adaptiveQuiz']);
+        Route::get('/student/revisions', [CurriculumController::class, 'dailyRevisions']);
+        Route::post('/student/revisions/{revision}/complete', [CurriculumController::class, 'completeRevision']);
+        Route::get('/student/structured-tests/{testType}', [CurriculumController::class, 'generateStructuredTest']);
+        Route::post('/student/structured-tests/submit', [CurriculumController::class, 'submitStructuredTest']);
         Route::get('/chapters/{chapter}', [CurriculumController::class, 'showChapter']);
         Route::post('/chapters/{chapter}/progress', [CurriculumController::class, 'recordProgress']);
         Route::post('/chapters/{chapter}/quiz', [CurriculumController::class, 'submitQuiz']);
@@ -81,6 +85,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/exams', [SchoolErpController::class, 'createExam']);
             Route::post('/exams/{exam}/marks', [SchoolErpController::class, 'saveExamMarks']);
             Route::get('/exams/report-card/{student}', [SchoolErpController::class, 'studentReportCard']);
+            Route::get('/textbooks', [SchoolErpController::class, 'listTextbooks']);
+            Route::post('/textbooks/toggle', [SchoolErpController::class, 'toggleTextbook']);
+            Route::post('/tuition/subscribe-child', [SchoolErpController::class, 'enrollChildWithCenterSubscription']);
         });
 
         // Platform Admin & Human-Reviewed AI Content Studio

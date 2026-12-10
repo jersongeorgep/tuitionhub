@@ -13,6 +13,7 @@ class SchoolLicense extends Model
         'plan_id',
         'seat_quota',
         'seats_used',
+        'max_textbooks',
         'includes_erp',
         'status',
         'starts_at',

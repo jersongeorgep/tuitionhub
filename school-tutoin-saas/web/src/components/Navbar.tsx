@@ -77,8 +77,9 @@ export function Navbar() {
     { href: '/', label: 'Home', icon: Home, exact: true },
     { href: '/student', label: 'Learn', icon: BookOpen, exact: false },
     { href: '/parent', label: 'Parents', icon: Users, exact: false },
-    { href: '/school', label: 'School ERP', icon: Building2, exact: false },
-    { href: '/admin', label: 'SaaS Admin', icon: Sparkles, exact: false },
+    { href: '/school', label: 'School', icon: Building2, exact: false },
+    { href: '/tuition', label: 'Tuition', icon: GraduationCap, exact: false },
+    { href: '/admin', label: 'Admin', icon: Sparkles, exact: false },
     { href: '/pricing', label: 'Plans', icon: CreditCard, exact: false },
   ];
 

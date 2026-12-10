@@ -32,6 +32,7 @@ import {
   LearningStoriesBar,
   type LearningStory,
 } from '@/components/LearningStoriesBar';
+import { DailyRevisionAndTests } from '@/components/DailyRevisionAndTests';
 
 interface CatalogChapter {
   id: number;
@@ -515,6 +516,9 @@ export default function StudentStudioPage() {
         <section className="space-y-5 lg:col-span-6">
           {/* 1. Instagram-Inspired Learning Stories Bar */}
           <LearningStoriesBar stories={dynamicStories} title="Today's Bite-Sized Learning Stories" />
+
+          {/* 1.5. 4-Day Short Concept Repetition Loop + Weekly / Half-Yearly / Semester Exam Ladder */}
+          <DailyRevisionAndTests />
 
           {/* 2. YouTube-Inspired Search + Horizontal Scrollable Filter Chips */}
           <div className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-3">

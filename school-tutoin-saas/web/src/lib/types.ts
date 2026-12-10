@@ -117,6 +117,18 @@ export interface CartoonVideoScene {
   duration_sec: number;
 }
 
+export interface NumberMemoryFact {
+  id: number;
+  paragraph_id: number | null;
+  page_number: number;
+  value: string;
+  kind: 'year' | 'percentage' | 'fraction' | 'currency' | 'measurement' | 'number' | 'count';
+  context_sentence: string;
+  masked_sentence: string;
+  memory_tip: string;
+  options: string[];
+}
+
 export interface ChapterDetail {
   id: number;
   chapter_number: number;
@@ -125,6 +137,7 @@ export interface ChapterDetail {
   learning_objectives: string[];
   key_concepts: string[];
   revision_notes?: RevisionNotes | null;
+  number_facts?: NumberMemoryFact[];
   slide_outline: Array<{ slide: number; title: string; bullets: string[] }>;
   worksheet_items: Array<{ type: string; instruction: string; words?: string[] }>;
   flashcards: Array<{ front: string; back: string }>;

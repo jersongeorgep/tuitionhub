@@ -11,6 +11,7 @@ class School extends Model
         'name',
         'slug',
         'code',
+        'organization_type',
         'board_default',
         'email',
         'phone',
@@ -59,5 +60,10 @@ class School extends Model
     public function feeInvoices(): HasMany
     {
         return $this->hasMany(FeeInvoice::class);
+    }
+
+    public function selectedTextbooks(): HasMany
+    {
+        return $this->hasMany(SchoolTextbook::class);
     }
 }

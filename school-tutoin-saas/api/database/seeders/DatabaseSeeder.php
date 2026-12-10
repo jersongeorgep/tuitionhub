@@ -24,6 +24,7 @@ use App\Models\School;
 use App\Models\SchoolLicense;
 use App\Models\SchoolMembership;
 use App\Models\SchoolSeatAllocation;
+use App\Models\SchoolTextbook;
 use App\Models\StudentChapterProgress;
 use App\Models\Subscription;
 use App\Models\Textbook;
@@ -34,6 +35,7 @@ use App\Models\UserNotification;
 use App\Models\VocabularyNotebook;
 use App\Models\WordSpan;
 use App\Services\ChapterMediaGeneratorService;
+use App\Services\SpacedRevisionService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -1173,5 +1175,92 @@ class DatabaseSeeder extends Seeder
         }
 
         AuditLog::record('seed.qatar_region_completed', $platformAdmin->id, $dohaIntl->id, School::class, $dohaIntl->id, ['region' => 'Qatar', 'currency' => 'QAR']);
+
+        // 7. Seed Multi-Publisher Tuition Center Tenant ("Doha Smart Tuition Center") + Textbook Selection + 4-Day Spaced Revision
+        $tuitionCenter = School::updateOrCreate(['slug' => 'doha-smart-tuition-center'], [
+            'name' => 'Doha Smart Tuition Center',
+            'code' => 'DSTC-QA-01',
+            'organization_type' => 'tuition_center',
+            'board_default' => 'Cambridge International',
+            'email' => 'hello@dohasmarttuition.qa',
+            'phone' => '+974 4412 8899',
+            'city' => 'Doha',
+            'state' => 'Al Sadd',
+            'country' => 'Qatar',
+            'currency' => 'QAR',
+            'academic_year' => '2026-2027',
+            'is_verified' => true,
+            'status' => 'active',
+        ]);
+
+        $tuitionAdmin = User::updateOrCreate(['email' => 'tuition@dohasmart.qa'], [
+            'name' => 'Mr. Faisal Al-Sulaiman (Tuition Director)',
+            'password' => Hash::make('Password123!'),
+            'role' => 'school_admin',
+            'phone' => '+974 5598 7766',
+            'preferred_language' => 'ar',
+            'avatar_color' => 'amber',
+            'is_active' => true,
+        ]);
+
+        SchoolMembership::updateOrCreate(
+            ['school_id' => $tuitionCenter->id, 'user_id' => $tuitionAdmin->id],
+            ['role' => 'school_admin', 'member_code' => 'TC-DIR-01', 'is_active' => true]
+        );
+
+        SchoolLicense::updateOrCreate(
+            ['school_id' => $tuitionCenter->id, 'status' => 'active'],
+            [
+                'plan_id' => $planModels['school_learning_plus']->id,
+                'seat_quota' => 80,
+                'seats_used' => 1,
+                'max_textbooks' => 6,
+                'includes_erp' => true,
+                'starts_at' => now()->subDays(10),
+                'ends_at' => now()->addYear(),
+                'contract_amount_inr' => 12000,
+                'currency' => 'QAR',
+            ]
+        );
+
+        Classroom::updateOrCreate(
+            ['school_id' => $tuitionCenter->id, 'name' => 'Evening Batch — Year 4 Cambridge'],
+            ['grade_level' => 'Year 4', 'section' => 'E1', 'academic_year' => '2026-2027', 'class_teacher_user_id' => $tuitionAdmin->id]
+        );
+
+        Classroom::updateOrCreate(
+            ['school_id' => $tuitionCenter->id, 'name' => 'Weekend Batch — Grade 5 Science & Math'],
+            ['grade_level' => 'Grade 5', 'section' => 'W1', 'academic_year' => '2026-2027', 'class_teacher_user_id' => $tuitionAdmin->id]
+        );
+
+        // Pre-select textbooks for both Doha International Academy & Doha Smart Tuition Center
+        foreach (Textbook::limit(2)->get() as $tb) {
+            SchoolTextbook::firstOrCreate(
+                ['school_id' => $dohaIntl->id, 'textbook_id' => $tb->id],
+                ['selected_by_user_id' => $schoolAdmin->id, 'is_active' => true]
+            );
+            SchoolTextbook::firstOrCreate(
+                ['school_id' => $tuitionCenter->id, 'textbook_id' => $tb->id],
+                ['selected_by_user_id' => $tuitionAdmin->id, 'is_active' => true]
+            );
+        }
+
+        // Enrich a seeded paragraph with memorable Years & Numbers (1971, 2030, 21%, 78%, 365 days)
+        $scienceChapter = Chapter::with('paragraphs')->where('slug', 'photosynthesis-solar-energy-desert-plants')->first();
+        if ($scienceChapter && $scienceChapter->paragraphs->first()) {
+            $firstP = $scienceChapter->paragraphs->first();
+            if (! str_contains($firstP->body_text, '21%')) {
+                $firstP->update([
+                    'body_text' => $firstP->body_text.' Scientists discovered in 1779 that green plants help maintain 21% oxygen and 78% nitrogen in Earth\'s air across all 365 days of the year, supporting Qatar National Vision 2030 sustainability goals.',
+                ]);
+            }
+        }
+
+        // Seed 4-Day Spaced Concept Revision Schedule for Yusuf so it shows immediately!
+        $spaced = app(SpacedRevisionService::class);
+        $spaced->scheduleFourDayLoop($yusuf, $ch1);
+        if ($scienceChapter) {
+            $spaced->scheduleFourDayLoop($yusuf, $scienceChapter);
+        }
     }
 }

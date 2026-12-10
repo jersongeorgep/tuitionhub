@@ -42,6 +42,12 @@ export const DEMO_ACCOUNTS = [
     route: '/school',
   },
   {
+    label: 'Tuition Center Director',
+    sub: 'Mr. Faisal • Doha Smart Tuition Center',
+    email: 'tuition@dohasmart.qa',
+    route: '/tuition',
+  },
+  {
     label: 'Qatar SaaS Super-Admin',
     sub: 'Jerson • Multi-Currency & AI Control Plane',
     email: 'admin@schooltutoin.qa',

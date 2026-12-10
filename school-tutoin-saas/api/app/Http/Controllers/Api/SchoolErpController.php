@@ -16,6 +16,8 @@ use App\Models\ParentStudentLink;
 use App\Models\School;
 use App\Models\SchoolLicense;
 use App\Models\SchoolMembership;
+use App\Models\SchoolTextbook;
+use App\Models\Textbook;
 use App\Models\TimetableSlot;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -620,5 +622,184 @@ class SchoolErpController extends Controller
             'overall_grade' => ExamMark::computeGrade($totalObtained, max(1, $totalMax)),
             'marks' => $marks,
         ]);
+    }
+
+    // ==================== SCHOOL / TUITION CENTER MULTI-PUBLISHER TEXTBOOK SELECTION ====================
+
+    public function listTextbooks(Request $request, School $school): JsonResponse
+    {
+        $this->authorizeSchool($request, $school);
+
+        $activeLicense = $school->licenses()->whereIn('status', ['pilot', 'active'])->latest('ends_at')->first();
+        $maxTextbooks = $activeLicense?->max_textbooks ?? 10;
+
+        $selectedIds = SchoolTextbook::where('school_id', $school->id)
+            ->where('is_active', true)
+            ->pluck('textbook_id')
+            ->all();
+
+        $allTextbooks = Textbook::with(['board:id,name,code', 'publisher:id,name,license_type', 'versions.chapters:id,textbook_version_id,title'])
+            ->orderBy('subject')
+            ->orderBy('grade_level')
+            ->get()
+            ->map(function (Textbook $tb) use ($selectedIds) {
+                $chaptersCount = $tb->versions->sum(fn ($v) => $v->chapters->count());
+
+                return [
+                    'id' => $tb->id,
+                    'title' => $tb->title,
+                    'subject' => $tb->subject,
+                    'grade_level' => $tb->grade_level,
+                    'board' => $tb->board,
+                    'publisher' => $tb->publisher,
+                    'chapters_count' => $chaptersCount,
+                    'is_selected' => in_array($tb->id, $selectedIds, true),
+                ];
+            });
+
+        return response()->json([
+            'organization_type' => $school->organization_type ?? 'school',
+            'selected_count' => count($selectedIds),
+            'max_textbooks' => $maxTextbooks,
+            'textbooks' => $allTextbooks,
+        ]);
+    }
+
+    public function toggleTextbook(Request $request, School $school): JsonResponse
+    {
+        $this->authorizeSchool($request, $school, ['school_admin', 'teacher']);
+
+        $validated = $request->validate([
+            'textbook_id' => ['required', 'exists:textbooks,id'],
+            'selected' => ['required', 'boolean'],
+        ]);
+
+        if ($validated['selected']) {
+            $activeLicense = $school->licenses()->whereIn('status', ['pilot', 'active'])->latest('ends_at')->first();
+            $maxTextbooks = $activeLicense?->max_textbooks ?? 10;
+            $currentCount = SchoolTextbook::where('school_id', $school->id)->where('is_active', true)->count();
+
+            $already = SchoolTextbook::where('school_id', $school->id)
+                ->where('textbook_id', $validated['textbook_id'])
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $already && $currentCount >= $maxTextbooks) {
+                return response()->json([
+                    'message' => "Textbook quota reached ({$currentCount}/{$maxTextbooks}). Upgrade your Tuition Center / School subscription to unlock more publisher textbooks.",
+                ], 422);
+            }
+
+            SchoolTextbook::updateOrCreate(
+                ['school_id' => $school->id, 'textbook_id' => $validated['textbook_id']],
+                ['selected_by_user_id' => $request->user()->id, 'is_active' => true, 'selected_at' => now()]
+            );
+        } else {
+            SchoolTextbook::where('school_id', $school->id)
+                ->where('textbook_id', $validated['textbook_id'])
+                ->delete();
+        }
+
+        AuditLog::record('school.textbook_selection_updated', $request->user()->id, $school->id, Textbook::class, $validated['textbook_id'], ['selected' => $validated['selected']]);
+
+        return $this->listTextbooks($request, $school);
+    }
+
+    /**
+     * Enroll a child & provision their learning subscription THROUGH a Tuition Center / School,
+     * optionally linking a parent account & generating a Tuition Center subscription receipt.
+     */
+    public function enrollChildWithCenterSubscription(Request $request, School $school): JsonResponse
+    {
+        $this->authorizeSchool($request, $school, ['school_admin', 'teacher']);
+
+        $validated = $request->validate([
+            'child_name' => ['required', 'string', 'max:120'],
+            'child_email' => ['required', 'email', 'max:160'],
+            'parent_name' => ['nullable', 'string', 'max:120'],
+            'parent_email' => ['nullable', 'email', 'max:160'],
+            'classroom_id' => ['required', 'integer'],
+            'subscription_fee_qar' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $classroom = Classroom::where('school_id', $school->id)->findOrFail($validated['classroom_id']);
+
+        $child = User::firstOrCreate(
+            ['email' => $validated['child_email']],
+            [
+                'name' => $validated['child_name'],
+                'password' => Hash::make('Password123!'),
+                'role' => 'student',
+                'grade_level' => $classroom->grade_level,
+                'preferred_language' => 'ar',
+                'avatar_color' => 'indigo',
+                'parental_consent_accepted_at' => now(),
+            ]
+        );
+
+        SchoolMembership::updateOrCreate(
+            ['school_id' => $school->id, 'user_id' => $child->id, 'role' => 'student'],
+            ['member_code' => 'TC-'.rand(1000, 9999), 'is_active' => true]
+        );
+
+        ClassroomEnrollment::updateOrCreate(
+            ['classroom_id' => $classroom->id, 'student_user_id' => $child->id],
+            ['school_id' => $school->id, 'roll_number' => 'TC-'.rand(10, 99), 'status' => 'active']
+        );
+
+        // Allocate seat from Tuition Center / School license
+        $license = SchoolLicense::where('school_id', $school->id)
+            ->whereIn('status', ['pilot', 'active'])
+            ->where('ends_at', '>', now())
+            ->first();
+
+        $seatAllocated = false;
+        if ($license) {
+            $this->entitlements->allocateSchoolSeat($license, $child->id);
+            $seatAllocated = true;
+        }
+
+        // Link parent if provided
+        if (! empty($validated['parent_email'])) {
+            $parent = User::firstOrCreate(
+                ['email' => $validated['parent_email']],
+                [
+                    'name' => $validated['parent_name'] ?: ('Parent of '.$child->name),
+                    'password' => Hash::make('Password123!'),
+                    'role' => 'parent',
+                    'preferred_language' => 'ar',
+                ]
+            );
+            ParentStudentLink::firstOrCreate(
+                ['parent_user_id' => $parent->id, 'student_user_id' => $child->id],
+                ['relationship' => 'parent', 'is_primary' => true]
+            );
+        }
+
+        // Record Tuition Center Child Subscription receipt invoice
+        $feeAmount = (int) ($validated['subscription_fee_qar'] ?? 150);
+        $invoice = null;
+        if ($feeAmount > 0) {
+            $invoice = FeeInvoice::create([
+                'school_id' => $school->id,
+                'student_user_id' => $child->id,
+                'title' => "{$school->name} — Child Annual Digital Learning Subscription",
+                'amount_inr' => $feeAmount,
+                'currency' => $school->currency ?? 'QAR',
+                'due_date' => now()->toDateString(),
+                'status' => 'paid',
+                'paid_at' => now(),
+                'receipt_no' => 'TC-SUB-'.$school->id.'-'.strtoupper(Str::random(6)),
+            ]);
+        }
+
+        AuditLog::record('tuition.child_subscribed', $request->user()->id, $school->id, User::class, $child->id, ['seat_allocated' => $seatAllocated, 'fee' => $feeAmount]);
+
+        return response()->json([
+            'child' => $child,
+            'seat_allocated' => $seatAllocated,
+            'entitlement' => $this->entitlements->resolveForStudent($child),
+            'invoice' => $invoice,
+        ], 201);
     }
 }

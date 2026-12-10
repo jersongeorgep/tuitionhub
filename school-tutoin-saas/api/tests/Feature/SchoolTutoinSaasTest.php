@@ -395,4 +395,70 @@ class SchoolTutoinSaasTest extends TestCase
             ->assertOk()
             ->assertJsonPath('subscription.status', 'cancelled');
     }
+
+    public function test_tuition_center_textbooks_child_subscription_4day_revision_structured_tests_and_number_memory(): void
+    {
+        $tuitionCenter = School::where('slug', 'doha-smart-tuition-center')->firstOrFail();
+        $tuitionAdmin = User::where('email', 'tuition@dohasmart.qa')->firstOrFail();
+        $yusuf = User::where('email', 'yusuf.student@example.qa')->firstOrFail();
+
+        Sanctum::actingAs($tuitionAdmin);
+
+        // 1. Multi-publisher textbook selection per subscription
+        $tbList = $this->getJson("/api/v1/schools/{$tuitionCenter->id}/textbooks")
+            ->assertOk()
+            ->assertJsonPath('organization_type', 'tuition_center')
+            ->assertJsonPath('max_textbooks', 6);
+
+        $firstTbId = $tbList->json('textbooks.0.id');
+        $this->postJson("/api/v1/schools/{$tuitionCenter->id}/textbooks/toggle", [
+            'textbook_id' => $firstTbId,
+            'selected' => true,
+        ])->assertOk();
+
+        // 2. Child subscription through Tuition Center
+        $batchId = \App\Models\Classroom::where('school_id', $tuitionCenter->id)->firstOrFail()->id;
+        $subRes = $this->postJson("/api/v1/schools/{$tuitionCenter->id}/tuition/subscribe-child", [
+            'child_name' => 'Rayan Al-Mansoor',
+            'child_email' => 'rayan.tuition@example.qa',
+            'parent_name' => 'Nasser Al-Mansoor',
+            'parent_email' => 'nasser.parent@example.qa',
+            'classroom_id' => $batchId,
+            'subscription_fee_qar' => 180,
+        ])->assertCreated();
+
+        $subRes->assertJsonPath('seat_allocated', true)
+            ->assertJsonPath('entitlement.has_paid_access', true)
+            ->assertJsonPath('invoice.status', 'paid');
+
+        // 3. Number & Year memory facts + 4-Day Spaced Concept Revision + 4-Tier Structured Tests
+        Sanctum::actingAs($yusuf);
+        $sciChapter = Chapter::where('slug', 'photosynthesis-solar-energy-desert-plants')->firstOrFail();
+        $chRes = $this->getJson("/api/v1/chapters/{$sciChapter->id}")->assertOk();
+        $this->assertNotEmpty($chRes->json('chapter.number_facts'));
+
+        $revRes = $this->getJson('/api/v1/student/revisions')
+            ->assertOk()
+            ->assertJsonStructure(['due_today', 'upcoming_4day', 'test_history']);
+        $firstRevId = $revRes->json('due_today.0.id');
+        $this->assertNotNull($firstRevId);
+        $this->postJson("/api/v1/student/revisions/{$firstRevId}/complete")->assertOk();
+
+        // 4. Weekly Speed Revision -> Weekly Class Test -> Half-Yearly -> Semester
+        foreach (['weekly_speed_revision', 'weekly_class_test', 'half_yearly', 'semester'] as $type) {
+            $tRes = $this->getJson("/api/v1/student/structured-tests/{$type}")
+                ->assertOk()
+                ->assertJsonPath('test_type', $type);
+            $answers = [];
+            foreach ($tRes->json('questions') as $q) {
+                $answers[(string) $q['id']] = $q['correct_answer'];
+            }
+            $this->postJson('/api/v1/student/structured-tests/submit', [
+                'test_type' => $type,
+                'title' => $tRes->json('title'),
+                'answers' => $answers,
+                'duration_seconds' => 45,
+            ])->assertCreated()->assertJsonPath('score_pct', 100);
+        }
+    }
 }

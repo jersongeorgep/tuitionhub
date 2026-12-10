@@ -5,15 +5,20 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Board;
 use App\Models\Chapter;
+use App\Models\ConceptRevisionSchedule;
 use App\Models\DiaryEntry;
 use App\Models\Publisher;
 use App\Models\Question;
 use App\Models\QuizAttempt;
+use App\Models\SchoolTextbook;
+use App\Models\StructuredTestAttempt;
 use App\Models\StudentChapterProgress;
 use App\Models\Textbook;
 use App\Models\VocabularyNotebook;
 use App\Models\WordSpan;
 use App\Services\EntitlementService;
+use App\Services\NumberMemoryExtractorService;
+use App\Services\SpacedRevisionService;
 use App\Services\TutorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +28,8 @@ class CurriculumController extends Controller
     public function __construct(
         private readonly EntitlementService $entitlements,
         private readonly TutorService $tutor,
+        private readonly NumberMemoryExtractorService $numberMemory,
+        private readonly SpacedRevisionService $spacedRevision,
     ) {}
 
     public function catalog(Request $request): JsonResponse
@@ -148,6 +155,10 @@ class CurriculumController extends Controller
         );
         $progress->update(['last_accessed_at' => now()]);
 
+        // Automatically schedule 4 consecutive daily short-concept revisions for what was learned today!
+        $this->spacedRevision->scheduleFourDayLoop($user, $chapter);
+        $numberFacts = $this->numberMemory->extractForChapter($chapter);
+
         return response()->json([
             'chapter' => [
                 'id' => $chapter->id,
@@ -157,6 +168,7 @@ class CurriculumController extends Controller
                 'learning_objectives' => $chapter->learning_objectives ?? [],
                 'key_concepts' => $chapter->key_concepts ?? [],
                 'revision_notes' => $chapter->revision_notes,
+                'number_facts' => $numberFacts,
                 'slide_outline' => $chapter->slide_outline ?? [],
                 'worksheet_items' => $chapter->worksheet_items ?? [],
                 'flashcards' => $chapter->flashcards ?? [],
@@ -486,5 +498,74 @@ class CurriculumController extends Controller
         );
 
         return response()->json($response);
+    }
+
+    // ==================== 4-DAY SPACED REVISION & STRUCTURED EXAM LADDER ====================
+
+    public function dailyRevisions(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $items = ConceptRevisionSchedule::with('chapter:id,title,chapter_number')
+            ->where('student_user_id', $user->id)
+            ->orderBy('due_date')
+            ->orderBy('day_number')
+            ->limit(32)
+            ->get();
+
+        $todayStr = now()->toDateString();
+        $dueToday = $items->filter(fn ($i) => $i->completed_at === null && $i->due_date->toDateString() <= $todayStr)->values();
+        $upcoming = $items->filter(fn ($i) => $i->completed_at === null && $i->due_date->toDateString() > $todayStr)->values();
+        $completed = $items->filter(fn ($i) => $i->completed_at !== null)->values();
+
+        $testHistory = StructuredTestAttempt::where('student_user_id', $user->id)
+            ->latest('completed_at')
+            ->limit(10)
+            ->get();
+
+        return response()->json([
+            'due_today' => $dueToday,
+            'upcoming_4day' => $upcoming,
+            'completed_count' => $completed->count(),
+            'test_history' => $testHistory,
+        ]);
+    }
+
+    public function completeRevision(Request $request, ConceptRevisionSchedule $revision): JsonResponse
+    {
+        abort_unless($revision->student_user_id === $request->user()->id, 403);
+        $revision->update(['completed_at' => now()]);
+
+        return response()->json(['revision' => $revision->fresh('chapter:id,title')]);
+    }
+
+    public function generateStructuredTest(Request $request, string $testType): JsonResponse
+    {
+        abort_unless(
+            in_array($testType, ['weekly_speed_revision', 'weekly_class_test', 'half_yearly', 'semester'], true),
+            422,
+            'Invalid structured test type.'
+        );
+
+        return response()->json($this->spacedRevision->buildStructuredTest($request->user(), $testType));
+    }
+
+    public function submitStructuredTest(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'test_type' => ['required', 'in:weekly_speed_revision,weekly_class_test,half_yearly,semester'],
+            'title' => ['required', 'string', 'max:160'],
+            'answers' => ['required', 'array'],
+            'duration_seconds' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $res = $this->spacedRevision->gradeAndRecordTest(
+            $request->user(),
+            $validated['test_type'],
+            $validated['title'],
+            $validated['answers'],
+            (int) ($validated['duration_seconds'] ?? 0)
+        );
+
+        return response()->json($res, 201);
     }
 }
