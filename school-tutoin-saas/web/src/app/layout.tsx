@@ -5,6 +5,7 @@ import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { CurrencyProvider } from '@/context/CurrencyContext';
 import { Navbar } from '@/components/Navbar';
+import { BottomNav } from '@/components/BottomNav';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -25,13 +26,16 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full bg-slate-50 text-slate-900 flex flex-col font-sans">
+      <body className="min-h-full bg-[#f0f2f5] text-slate-900 flex flex-col font-sans pb-16 md:pb-0">
         <CurrencyProvider>
           <AuthProvider>
             <Suspense fallback={<header className="h-16 border-b border-slate-200 bg-white" />}>
               <Navbar />
             </Suspense>
             <main className="flex-1">{children}</main>
+            <Suspense fallback={null}>
+              <BottomNav />
+            </Suspense>
           </AuthProvider>
         </CurrencyProvider>
       </body>

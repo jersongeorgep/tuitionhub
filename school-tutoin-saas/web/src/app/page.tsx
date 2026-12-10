@@ -24,6 +24,7 @@ import { DEMO_ACCOUNTS, useAuth } from '@/context/AuthContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { speakText } from '@/lib/api';
 import { SoundWave } from '@/components/SoundWave';
+import { LearningStoriesBar } from '@/components/LearningStoriesBar';
 
 const HERO_DEMO_WORDS: Record<
   string,
@@ -161,9 +162,14 @@ export default function HomePage() {
   };
 
   return (
-    <div className="bg-slate-50">
+    <div className="bg-[#f0f2f5]">
+      {/* INSTAGRAM-INSPIRED QUICK LEARNING STORIES STRIP AT TOP OF HOME */}
+      <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+        <LearningStoriesBar title="Tap a Learning Story — Familiar Like Instagram, Built 100% for Study" />
+      </section>
+
       {/* VIBRANT GRAPHIC-RICH HERO */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-indigo-950 via-indigo-900 to-emerald-900 text-white">
+      <section className="relative mx-auto mt-5 max-w-7xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-indigo-950 to-emerald-950 text-white shadow-2xl sm:mx-6 lg:mx-auto">
         <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/30 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-emerald-400/25 blur-3xl" />
 
@@ -184,9 +190,10 @@ export default function HomePage() {
               </h1>
 
               <p className="mt-5 text-base leading-relaxed text-indigo-100 sm:text-lg">
-                Transform textbooks into joyful, interactive stories with instant English &amp;
-                Malayalam word meanings, live pronunciation audio, 3D flashcards, teacher-reviewed
-                AI worksheets, and a complete School ERP—all under one student identity.
+                As effortless to browse as YouTube &amp; Instagram, designed 100% for focused
+                learning: tap any word for instant Arabic, English, Malayalam &amp; Hindi meanings,
+                watch AI Cartoon Videos, practice aloud with mic feedback, and manage every school
+                day under one unified identity.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3.5">

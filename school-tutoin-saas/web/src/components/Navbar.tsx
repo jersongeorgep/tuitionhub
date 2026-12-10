@@ -11,7 +11,9 @@ import {
   CreditCard,
   Globe,
   GraduationCap,
+  Home,
   LogOut,
+  Search,
   ShieldCheck,
   Sparkles,
   Users,
@@ -40,6 +42,7 @@ export function Navbar() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [switching, setSwitching] = useState(false);
+  const [quickSearch, setQuickSearch] = useState('');
 
   const loadNotifications = async () => {
     if (!user) return;
@@ -71,11 +74,12 @@ export function Navbar() {
   };
 
   const navItems = [
-    { href: '/student', label: 'Student Studio', icon: BookOpen },
-    { href: '/parent', label: 'Parent Portal', icon: Users },
-    { href: '/school', label: 'School ERP', icon: Building2 },
-    { href: '/admin', label: 'SaaS Admin', icon: Sparkles },
-    { href: '/pricing', label: 'Plans', icon: CreditCard },
+    { href: '/', label: 'Home', icon: Home, exact: true },
+    { href: '/student', label: 'Learn', icon: BookOpen, exact: false },
+    { href: '/parent', label: 'Parents', icon: Users, exact: false },
+    { href: '/school', label: 'School ERP', icon: Building2, exact: false },
+    { href: '/admin', label: 'SaaS Admin', icon: Sparkles, exact: false },
+    { href: '/pricing', label: 'Plans', icon: CreditCard, exact: false },
   ];
 
   const handleDemoSwitch = async (email: string, route: string) => {
@@ -89,68 +93,91 @@ export function Navbar() {
     }
   };
 
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = quickSearch.trim();
+    router.push(q ? `/student?q=${encodeURIComponent(q)}` : '/student');
+  };
+
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-5">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white shadow-sm">
+    <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 shadow-[0_1px_12px_rgba(15,23,42,0.05)] backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
+        {/* Left: Brand + YouTube-style Quick Search Pill */}
+        <div className="flex items-center gap-3">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-pink-500 text-white shadow-md shadow-indigo-500/20">
               <GraduationCap className="h-5 w-5" />
             </div>
-            <div className="leading-tight">
-              <div className="flex items-center gap-1.5 text-base font-bold tracking-tight text-slate-900">
+            <div className="hidden leading-tight sm:block">
+              <div className="flex items-center gap-1.5 text-[15px] font-extrabold tracking-tight text-slate-900">
                 School Tutoin
                 <span className="rounded-md bg-rose-900 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
                   Qatar
                 </span>
               </div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-600">
-                International AI Learning SaaS
+              <div className="text-[10px] font-bold text-slate-400">
+                Interactive Learning Hub
               </div>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                    active
-                      ? 'bg-indigo-50 text-indigo-700'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <form onSubmit={handleQuickSearch} className="relative hidden xl:block">
+            <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={quickSearch}
+              onChange={(e) => setQuickSearch(e.target.value)}
+              placeholder="Search chapters, words, subjects..."
+              className="w-60 rounded-full border border-slate-200 bg-slate-100/90 py-2 pl-9 pr-4 text-xs font-semibold text-slate-800 transition focus:w-72 focus:border-indigo-400 focus:bg-white focus:outline-none"
+            />
+          </form>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* Global Multi-Currency Switcher (QAR / USD / AED / SAR / GBP / INR) */}
-          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
+        {/* Center: Facebook-Style Familiar Icon-Tab Bar with Active Bottom Indicator */}
+        <nav className="hidden h-full items-center gap-1 md:flex">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = item.exact
+              ? pathname === item.href
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`relative flex h-full items-center gap-1.5 px-3.5 text-xs font-extrabold transition lg:px-4 ${
+                  active
+                    ? 'text-indigo-600'
+                    : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-900'
+                }`}
+              >
+                <Icon className={`h-4 w-4 ${active ? 'scale-110' : ''}`} />
+                <span className="hidden lg:inline">{item.label}</span>
+                {active && (
+                  <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-indigo-600" />
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Right: Circular Utility Pills (Currency, Bell, Switch Role, User Avatar) */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100/80 px-2.5 py-1.5">
             <Globe className="h-3.5 w-3.5 text-indigo-600" />
             <select
               aria-label="Select currency"
               value={currency.code}
               onChange={(e) => setCurrencyCode(e.target.value as CurrencyCode)}
-              className="bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none cursor-pointer"
+              className="cursor-pointer bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none"
             >
               {currencies.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.code} ({c.symbol})
+                  {c.code}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Live Notification Center Bell */}
           {user && (
             <div className="relative">
               <button
@@ -161,19 +188,19 @@ export function Navbar() {
                   if (!notifOpen) loadNotifications();
                 }}
                 aria-label="Notifications"
-                className="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50 hover:text-indigo-700"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-700 transition hover:bg-indigo-100 hover:text-indigo-700"
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white">
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white ring-2 ring-white">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div className="animate-pop-in absolute right-0 mt-2 w-80 rounded-3xl border border-slate-200 bg-white p-3.5 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                     <span className="text-xs font-extrabold text-slate-900">
                       Notifications ({unreadCount} unread)
                     </span>
@@ -187,7 +214,7 @@ export function Navbar() {
                       </button>
                     )}
                   </div>
-                  <div className="mt-2 max-h-72 space-y-2 overflow-y-auto">
+                  <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
                     {notifications.length === 0 ? (
                       <div className="py-6 text-center text-xs text-slate-400">
                         You are all caught up!
@@ -201,8 +228,8 @@ export function Navbar() {
                             setNotifOpen(false);
                             if (n.action_url) router.push(n.action_url);
                           }}
-                          className={`block w-full rounded-xl p-2.5 text-left text-xs transition hover:bg-slate-50 ${
-                            !n.read_at ? 'bg-indigo-50/70' : 'bg-white'
+                          className={`block w-full rounded-2xl p-3 text-left text-xs transition hover:bg-slate-50 ${
+                            !n.read_at ? 'bg-indigo-50/75' : 'bg-white'
                           }`}
                         >
                           <div className="font-extrabold text-slate-900">{n.title}</div>
@@ -218,35 +245,38 @@ export function Navbar() {
             </div>
           )}
 
-          {/* 1-Click Qatar Demo Role Switcher */}
+          {/* 1-Click Role Switcher */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setSwitcherOpen((v) => !v)}
+              onClick={() => {
+                setSwitcherOpen((v) => !v);
+                setNotifOpen(false);
+              }}
               disabled={switching}
-              className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+              className="flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-2 text-xs font-extrabold text-indigo-700 transition hover:bg-indigo-100"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              {switching ? 'Switching...' : 'Switch Role'}
+              <span className="hidden sm:inline">{switching ? 'Switching...' : 'Switch Role'}</span>
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
 
             {switcherOpen && (
-              <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-                <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  1-Click Qatar Region Demo Accounts
+              <div className="animate-pop-in absolute right-0 mt-2 w-80 rounded-3xl border border-slate-200 bg-white p-2.5 shadow-2xl">
+                <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  1-Click Qatar Demo Accounts
                 </div>
                 {DEMO_ACCOUNTS.map((acc) => (
                   <button
                     key={acc.email}
                     type="button"
                     onClick={() => handleDemoSwitch(acc.email, acc.route)}
-                    className={`flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-slate-50 ${
-                      user?.email === acc.email ? 'bg-indigo-50/80 ring-1 ring-indigo-200' : ''
+                    className={`flex w-full flex-col rounded-2xl px-3 py-2.5 text-left transition hover:bg-slate-50 ${
+                      user?.email === acc.email ? 'bg-indigo-50/90 ring-1 ring-indigo-200' : ''
                     }`}
                   >
-                    <span className="text-sm font-semibold text-slate-900">{acc.label}</span>
-                    <span className="text-xs text-slate-500">{acc.sub}</span>
+                    <span className="text-xs font-extrabold text-slate-900">{acc.label}</span>
+                    <span className="text-[11px] text-slate-500">{acc.sub}</span>
                   </button>
                 ))}
               </div>
@@ -254,12 +284,12 @@ export function Navbar() {
           </div>
 
           {user ? (
-            <div className="flex items-center gap-2">
-              <div className="hidden text-right lg:block">
-                <div className="text-xs font-semibold text-slate-900">{user.name}</div>
-                <div className="text-[11px] font-medium text-emerald-600">
-                  {user.entitlement?.plan_name || user.role}
-                </div>
+            <div className="flex items-center gap-1.5">
+              <div
+                title={`${user.name} (${user.role})`}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 text-xs font-extrabold text-white shadow-xs"
+              >
+                {user.name?.slice(0, 1).toUpperCase()}
               </div>
               <button
                 type="button"
@@ -268,7 +298,7 @@ export function Navbar() {
                   router.push('/');
                 }}
                 title="Sign out"
-                className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -276,7 +306,7 @@ export function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+              className="rounded-full bg-slate-900 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-600"
             >
               Sign In
             </Link>
