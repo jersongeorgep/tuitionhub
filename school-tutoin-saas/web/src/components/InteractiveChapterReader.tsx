@@ -36,6 +36,7 @@ import { SoundWave } from '@/components/SoundWave';
 import { CartoonVideoPlayer } from '@/components/CartoonVideoPlayer';
 import { VirtualTeacherSpeaker } from '@/components/VirtualTeacherSpeaker';
 import { NumberMemoryTrainer } from '@/components/NumberMemoryTrainer';
+import { InteractiveOriginalPageViewer } from '@/components/InteractiveOriginalPageViewer';
 import type { ChapterDetail, Paragraph, WordSpan } from '@/lib/types';
 
 interface Props {
@@ -101,6 +102,7 @@ function getWordVisual(lemma: string): { emoji: string; label: string; bg: strin
 
 export function InteractiveChapterReader({ chapter }: Props) {
   const [activeTab, setActiveTab] = useState<
+    | 'original_page'
     | 'reader'
     | 'speaker'
     | 'cartoon'
@@ -111,7 +113,7 @@ export function InteractiveChapterReader({ chapter }: Props) {
     | 'practice'
     | 'flashcards'
     | 'worksheet'
-  >('reader');
+  >(chapter.source_pages && chapter.source_pages.length > 0 ? 'original_page' : 'reader');
   const [activeAudioTrackIdx, setActiveAudioTrackIdx] = useState<number | null>(null);
   const [audioRate, setAudioRate] = useState<number>(1.0);
   const [practiceMode, setPracticeMode] = useState<
@@ -628,7 +630,8 @@ export function InteractiveChapterReader({ chapter }: Props) {
           <div className="mt-4 flex flex-wrap gap-2">
             {(
               [
-                ['reader', 'Interactive Reader', BookOpen],
+                ['original_page', '📄 Original Textbook Page', FileText],
+                ['reader', 'Interactive Text', BookOpen],
                 ['speaker', 'Live Concept Speaker', UserCheck],
                 ['cartoon', 'Cartoon Video', Film],
                 ['audio', 'Audio Lesson', Headphones],
@@ -661,6 +664,22 @@ export function InteractiveChapterReader({ chapter }: Props) {
           </div>
         </div>
       </div>
+
+      {/* TAB 0: ORIGINAL SCANNED PDF / IMAGE TEXTBOOK PAGE (INTERACTIVE AS IT IS!) */}
+      {activeTab === 'original_page' && (
+        <InteractiveOriginalPageViewer
+          chapter={chapter}
+          lang={lang}
+          onChangeLang={setLang}
+          savedIds={savedIds}
+          onToggleSaveWord={handleSaveWord}
+          onWordTapped={handleWordTap}
+          onAskAboutWord={(prompt) => {
+            setActiveTab('tutor');
+            handleAskTutor(prompt);
+          }}
+        />
+      )}
 
       {/* TAB: LIVE CONCEPT SPEAKER (HUMAN PRESENTER + GOOGLE NATURAL VOICE) */}
       {activeTab === 'speaker' && <VirtualTeacherSpeaker chapter={chapter} />}

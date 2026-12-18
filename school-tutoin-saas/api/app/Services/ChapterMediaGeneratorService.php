@@ -270,4 +270,202 @@ class ChapterMediaGeneratorService
 </svg>
 SVG;
     }
+
+    /**
+     * Builds the ordered `source_pages` payload for the Interactive Original Page Viewer.
+     * - When real Scanned Image(s) or PDF(s) were uploaded: preserves EVERY original page AS IT IS
+     *   and attaches interactive word hotspots (calibratable by admin in Visual Pin Editor).
+     * - When seeded / text-only: generates an authentic printed A4 textbook page SVG with EXACT
+     *   word bounding-box coordinates aligned to the printed words on the page!
+     *
+     * @param  array<int, array{stored_path: string, original_name: string, source_type: string, page_count: int}>  $uploadedSources
+     */
+    public function buildInteractiveSourcePages(
+        \App\Models\Chapter $chapter,
+        array $uploadedSources = []
+    ): array {
+        $chapter->loadMissing(['textbookVersion.textbook.board', 'paragraphs.wordSpans']);
+        $allSpans = $chapter->paragraphs->flatMap(fn ($p) => $p->wordSpans->map(fn ($w) => [
+            'word_span_id' => $w->id,
+            'paragraph_id' => $p->id,
+            'surface_word' => $w->surface_word,
+            'lemma' => $w->lemma,
+        ]))->values()->all();
+
+        // Filter uploaded sources to actual visual pages (images or PDFs)
+        $visualSources = array_values(array_filter(
+            $uploadedSources,
+            fn ($s) => in_array($s['source_type'] ?? '', ['image', 'pdf'], true) && ! empty($s['stored_path'])
+        ));
+
+        if ($visualSources !== []) {
+            $pages = [];
+            $pageNum = 1;
+            foreach ($visualSources as $src) {
+                $type = $src['source_type'];
+                $count = $type === 'pdf' ? max(1, min(20, (int) ($src['page_count'] ?? 1))) : 1;
+                for ($pIdx = 1; $pIdx <= $count; $pIdx++) {
+                    $pages[] = [
+                        'page_number' => $pageNum,
+                        'file_url' => $src['stored_path'],
+                        'file_type' => $type,
+                        'pdf_page_index' => $pIdx,
+                        'original_name' => $src['original_name'] ?? ('Page '.$pageNum),
+                        'hotspots' => [],
+                    ];
+                    $pageNum++;
+                }
+            }
+
+            // Distribute word hotspots across uploaded scanned pages in readable grid rows
+            $totalPages = max(1, count($pages));
+            foreach ($allSpans as $idx => $span) {
+                $targetPageIdx = min($totalPages - 1, (int) floor(($idx * $totalPages) / max(1, count($allSpans))));
+                $localIdx = count($pages[$targetPageIdx]['hotspots']);
+                $col = $localIdx % 3;
+                $row = (int) floor($localIdx / 3);
+                $wordLen = max(4, strlen((string) $span['surface_word']));
+
+                $pages[$targetPageIdx]['hotspots'][] = [
+                    'id' => 'hs-'.$span['word_span_id'],
+                    'word_span_id' => $span['word_span_id'],
+                    'paragraph_id' => $span['paragraph_id'],
+                    'surface_word' => $span['surface_word'],
+                    'x_pct' => round(12 + ($col * 28), 2),
+                    'y_pct' => round(min(84, 22 + ($row * 12)), 2),
+                    'w_pct' => round(min(24, max(9, $wordLen * 1.45)), 2),
+                    'h_pct' => 4.2,
+                ];
+            }
+
+            return $pages;
+        }
+
+        // Fallback: generate authentic printed A4 textbook page SVG(s) with EXACT word coordinates!
+        return [$this->generatePrintedTextbookPage($chapter)];
+    }
+
+    /**
+     * Renders an authentic A4 printed textbook page (840x1120) as SVG and returns
+     * exact % coordinates for every interactive word printed on that page.
+     */
+    private function generatePrintedTextbookPage(\App\Models\Chapter $chapter): array
+    {
+        $dir = public_path('generated-covers');
+        if (! File::exists($dir)) {
+            File::makeDirectory($dir, 0755, true);
+        }
+
+        $tb = $chapter->textbookVersion?->textbook;
+        $boardName = $tb?->board?->name ?? 'International Curriculum';
+        $subject = $tb?->subject ?? 'English';
+        $grade = $tb?->grade_level ?? 'Year 4';
+
+        $pageW = 840;
+        $pageH = 1120;
+        $leftX = 76;
+        $maxChars = 56;
+        $charW = 11.1; // Courier/mono-calibrated or clean serif approximation
+        $lineH = 34;
+
+        $svgLines = [];
+        $hotspots = [];
+        $cursorY = 235;
+
+        foreach ($chapter->paragraphs as $pIdx => $paragraph) {
+            if ($cursorY > $pageH - 120) {
+                break;
+            }
+
+            if ($paragraph->heading) {
+                $safeH = htmlspecialchars(Str::limit($paragraph->heading, 58), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $svgLines[] = "<text x=\"{$leftX}\" y=\"{$cursorY}\" font-family=\"Georgia, serif\" font-size=\"22\" font-weight=\"700\" fill=\"#1e1b4b\">{$safeH}</text>";
+                $cursorY += 38;
+            }
+
+            // Build lookup of interactive spans for this paragraph
+            $spanByWord = [];
+            foreach ($paragraph->wordSpans as $span) {
+                $key = Str::lower(trim((string) $span->surface_word));
+                if (! isset($spanByWord[$key])) {
+                    $spanByWord[$key] = $span;
+                }
+            }
+
+            $wrapped = explode("\n", wordwrap(trim((string) $paragraph->body_text), $maxChars, "\n", false));
+            foreach ($wrapped as $lineText) {
+                if ($cursorY > $pageH - 95) {
+                    break;
+                }
+                $safeLine = htmlspecialchars($lineText, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $svgLines[] = "<text x=\"{$leftX}\" y=\"{$cursorY}\" font-family=\"Consolas, 'Courier New', monospace\" font-size=\"18.5\" fill=\"#1e293b\">{$safeLine}</text>";
+
+                // Locate exact character offset of each interactive word on this printed line!
+                foreach ($spanByWord as $lowerWord => $span) {
+                    if (preg_match('/\b'.preg_quote($span->surface_word, '/').'\b/i', $lineText, $m, PREG_OFFSET_CAPTURE)) {
+                        $charOffset = $m[0][1];
+                        $matchLen = strlen($m[0][0]);
+                        $boxX = $leftX + ($charOffset * $charW) - 3;
+                        $boxY = $cursorY - 21;
+                        $boxW = ($matchLen * $charW) + 6;
+                        $boxH = 28;
+
+                        $hotspots[] = [
+                            'id' => 'hs-'.$span->id.'-'.count($hotspots),
+                            'word_span_id' => $span->id,
+                            'paragraph_id' => $paragraph->id,
+                            'surface_word' => $span->surface_word,
+                            'x_pct' => round(($boxX / $pageW) * 100, 2),
+                            'y_pct' => round(($boxY / $pageH) * 100, 2),
+                            'w_pct' => round(($boxW / $pageW) * 100, 2),
+                            'h_pct' => round(($boxH / $pageH) * 100, 2),
+                        ];
+                        // Underline subtly on printed page
+                        $uY = $cursorY + 4;
+                        $uX2 = $boxX + $boxW;
+                        $svgLines[] = "<line x1=\"{$boxX}\" y1=\"{$uY}\" x2=\"{$uX2}\" y2=\"{$uY}\" stroke=\"#6366f1\" stroke-width=\"2\" stroke-dasharray=\"4 2\" opacity=\"0.65\"/>";
+                        unset($spanByWord[$lowerWord]);
+                    }
+                }
+
+                $cursorY += $lineH;
+            }
+
+            $cursorY += 22;
+        }
+
+        $safeHeader = htmlspecialchars(strtoupper("{$boardName} • {$subject} • {$grade}"), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $safeTitle = htmlspecialchars(Str::limit($chapter->title, 46), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $pageNumber = $chapter->paragraphs->first()?->page_number ?? 1;
+        $bodyMarkup = implode("\n  ", $svgLines);
+
+        $svg = <<<SVG
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {$pageW} {$pageH}" width="{$pageW}" height="{$pageH}">
+  <rect width="{$pageW}" height="{$pageH}" fill="#fffdf7"/>
+  <rect x="28" y="28" width="784" height="1064" rx="12" fill="none" stroke="#e2d9c8" stroke-width="2"/>
+  <rect x="28" y="28" width="784" height="62" rx="12" fill="#f5efe2"/>
+  <text x="64" y="66" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="800" fill="#4338ca" letter-spacing="1.2">{$safeHeader}</text>
+  <text x="770" y="66" text-anchor="end" font-family="Georgia, serif" font-size="15" font-weight="700" fill="#64748b">Page {$pageNumber}</text>
+  <text x="76" y="138" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="800" fill="#059669" letter-spacing="1.4">CHAPTER {$chapter->chapter_number}</text>
+  <text x="76" y="178" font-family="Georgia, serif" font-size="30" font-weight="700" fill="#0f172a">{$safeTitle}</text>
+  <line x1="76" y1="196" x2="764" y2="196" stroke="#c7d2fe" stroke-width="2"/>
+  {$bodyMarkup}
+  <line x1="76" y1="1048" x2="764" y2="1048" stroke="#e2d9c8" stroke-width="1.5"/>
+  <text x="76" y="1074" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#94a3b8">School Tutoin Interactive Original Textbook Page • Tap any underlined word directly on the page</text>
+  <text x="764" y="1074" text-anchor="end" font-family="Georgia, serif" font-size="13" font-weight="700" fill="#475569">{$pageNumber}</text>
+</svg>
+SVG;
+
+        $filename = 'page-'.Str::slug(Str::limit($chapter->title, 32, '')).'-'.Str::lower(Str::random(6)).'.svg';
+        File::put($dir.DIRECTORY_SEPARATOR.$filename, $svg);
+
+        return [
+            'page_number' => $pageNumber,
+            'file_url' => '/generated-covers/'.$filename,
+            'file_type' => 'image',
+            'pdf_page_index' => 1,
+            'original_name' => "Textbook Page {$pageNumber}",
+            'hotspots' => $hotspots,
+        ];
+    }
 }

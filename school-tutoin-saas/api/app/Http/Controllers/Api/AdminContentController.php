@@ -18,6 +18,7 @@ use App\Models\TextbookVersion;
 use App\Models\User;
 use App\Models\WordSpan;
 use App\Services\AiContentPipelineService;
+use App\Services\ChapterMediaGeneratorService;
 use App\Services\PdfTextExtractorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class AdminContentController extends Controller
     public function __construct(
         private readonly AiContentPipelineService $pipeline,
         private readonly PdfTextExtractorService $pdfExtractor,
+        private readonly ChapterMediaGeneratorService $mediaGenerator,
     ) {}
 
     private function authorizeReviewer(Request $request): void
@@ -256,10 +258,12 @@ class AdminContentController extends Controller
 
         $extractedChunks = [];
         $storedNames = [];
+        $uploadedSourcesMeta = [];
         $totalPages = 0;
 
         foreach ($uploadedFiles as $file) {
             $res = $this->pdfExtractor->storeAndExtract($file, $provider);
+            $uploadedSourcesMeta[] = $res;
             if ($sourcePdfPath === null) {
                 $sourcePdfPath = $res['stored_path'];
                 $sourceType = $res['source_type'];
@@ -318,6 +322,11 @@ class AdminContentController extends Controller
         $chapter = $this->pipeline->runJob($job);
         $chapter->load(['textbookVersion.textbook.board', 'textbookVersion.textbook.publisher', 'paragraphs.wordSpans', 'questions']);
 
+        // Preserve every uploaded scanned PDF/Image page AS IT IS + build interactive word hotspots
+        $sourcePages = $this->mediaGenerator->buildInteractiveSourcePages($chapter, $uploadedSourcesMeta);
+        $chapter->update(['source_pages' => $sourcePages]);
+        $chapter->refresh()->load(['textbookVersion.textbook.board', 'textbookVersion.textbook.publisher', 'paragraphs.wordSpans', 'questions']);
+
         $wordsMapped = $chapter->paragraphs->sum(fn ($p) => $p->wordSpans->count());
 
         return response()->json([
@@ -359,6 +368,37 @@ class AdminContentController extends Controller
         AuditLog::record('content.word_span_edited', $request->user()->id, null, WordSpan::class, $wordSpan->id);
 
         return response()->json(['word_span' => $wordSpan->fresh()]);
+    }
+
+    /**
+     * Allows SaaS Admins / Teachers to visually calibrate or pin exact clickable
+     * word hotspots directly on uploaded scanned PDF or Image textbook pages.
+     */
+    public function updatePageHotspots(Request $request, Chapter $chapter): JsonResponse
+    {
+        $this->authorizeReviewer($request);
+
+        $validated = $request->validate([
+            'source_pages' => ['required', 'array', 'min:1'],
+            'source_pages.*.page_number' => ['required', 'integer', 'min:1'],
+            'source_pages.*.file_url' => ['required', 'string', 'max:500'],
+            'source_pages.*.file_type' => ['required', 'in:image,pdf'],
+            'source_pages.*.pdf_page_index' => ['nullable', 'integer', 'min:1'],
+            'source_pages.*.original_name' => ['nullable', 'string', 'max:200'],
+            'source_pages.*.hotspots' => ['present', 'array'],
+            'source_pages.*.hotspots.*.id' => ['required', 'string', 'max:80'],
+            'source_pages.*.hotspots.*.word_span_id' => ['required', 'integer'],
+            'source_pages.*.hotspots.*.surface_word' => ['required', 'string', 'max:120'],
+            'source_pages.*.hotspots.*.x_pct' => ['required', 'numeric', 'min:0', 'max:100'],
+            'source_pages.*.hotspots.*.y_pct' => ['required', 'numeric', 'min:0', 'max:100'],
+            'source_pages.*.hotspots.*.w_pct' => ['required', 'numeric', 'min:1', 'max:100'],
+            'source_pages.*.hotspots.*.h_pct' => ['required', 'numeric', 'min:1', 'max:100'],
+        ]);
+
+        $chapter->update(['source_pages' => $validated['source_pages']]);
+        AuditLog::record('content.page_hotspots_calibrated', $request->user()->id, null, Chapter::class, $chapter->id);
+
+        return response()->json(['chapter' => $chapter->fresh(['paragraphs.wordSpans'])]);
     }
 
     public function reviewChapter(Request $request, Chapter $chapter): JsonResponse

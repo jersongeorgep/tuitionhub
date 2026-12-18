@@ -31,6 +31,7 @@ import ErpModal from './components/ErpModal.vue';
 import CartoonPlayer from './components/CartoonPlayer.vue';
 import ChapterStudio from './components/ChapterStudio.vue';
 import ReviewQueue from './components/ReviewQueue.vue';
+import PageHotspotEditor from './components/PageHotspotEditor.vue';
 
 type SectionId =
   | 'overview'
@@ -1281,6 +1282,13 @@ onMounted(() => {
           {{ isImagePath(previewChapter.source_pdf_path) ? '🖼️ Open Original Source Image' : '📄 Open Uploaded Source PDF / Text' }}
         </a>
       </div>
+
+      <PageHotspotEditor
+        v-if="previewChapter.source_pages?.length"
+        :chapter="previewChapter"
+        @saved="(updated) => { previewChapter = { ...previewChapter, source_pages: updated.source_pages }; loadErpData(); }"
+        @notify="notify"
+      />
 
       <CartoonPlayer
         v-if="previewChapter.cartoon_video_scenes?.length"

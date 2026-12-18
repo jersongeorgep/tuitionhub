@@ -129,6 +129,26 @@ export interface NumberMemoryFact {
   options: string[];
 }
 
+export interface PageWordHotspot {
+  id: string;
+  word_span_id: number;
+  paragraph_id?: number | null;
+  surface_word: string;
+  x_pct: number;
+  y_pct: number;
+  w_pct: number;
+  h_pct: number;
+}
+
+export interface SourceTextbookPage {
+  page_number: number;
+  file_url: string;
+  file_type: 'image' | 'pdf';
+  pdf_page_index?: number;
+  original_name?: string;
+  hotspots: PageWordHotspot[];
+}
+
 export interface ChapterDetail {
   id: number;
   chapter_number: number;
@@ -148,6 +168,7 @@ export interface ChapterDetail {
   review_status: string;
   source_reference: string | null;
   source_pdf_path?: string | null;
+  source_pages?: SourceTextbookPage[];
   cover_image_url?: string | null;
   version_hash: string;
   textbook?: {

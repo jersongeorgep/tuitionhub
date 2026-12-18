@@ -30,6 +30,7 @@ class Chapter extends Model
         'review_notes',
         'source_reference',
         'source_pdf_path',
+        'source_pages',
         'cover_image_url',
         'ai_model_used',
         'version_hash',
@@ -46,6 +47,7 @@ class Chapter extends Model
             'flashcards' => 'array',
             'audio_lesson' => 'array',
             'cartoon_video_scenes' => 'array',
+            'source_pages' => 'array',
             'is_free_preview' => 'boolean',
             'reviewed_at' => 'datetime',
         ];

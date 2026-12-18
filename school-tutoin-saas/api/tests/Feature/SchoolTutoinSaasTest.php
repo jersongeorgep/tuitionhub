@@ -286,8 +286,28 @@ class SchoolTutoinSaasTest extends TestCase
         $res->assertJsonPath('job.source_type', 'image')
             ->assertJsonPath('chapter.review_status', 'in_review');
         $this->assertNotEmpty($res->json('chapter.source_pdf_path'));
+        $this->assertCount(2, $res->json('chapter.source_pages'));
         $this->assertNotEmpty($res->json('chapter.cover_image_url'));
         $this->assertNotEmpty($res->json('chapter.cartoon_video_scenes'));
+
+        // Verify admin can visually calibrate clickable word hotspots on the scanned page
+        $chapterId = $res->json('chapter.id');
+        $pages = $res->json('chapter.source_pages');
+        $firstSpanId = $res->json('chapter.paragraphs.0.word_spans.0.id');
+        if ($firstSpanId) {
+            $pages[0]['hotspots'] = [[
+                'id' => 'hs-calibrated-1',
+                'word_span_id' => $firstSpanId,
+                'surface_word' => $res->json('chapter.paragraphs.0.word_spans.0.surface_word'),
+                'x_pct' => 24.5,
+                'y_pct' => 38.2,
+                'w_pct' => 14.0,
+                'h_pct' => 4.2,
+            ]];
+            $this->patchJson("/api/v1/admin/chapters/{$chapterId}/page-hotspots", [
+                'source_pages' => $pages,
+            ])->assertOk()->assertJsonPath('chapter.source_pages.0.hotspots.0.x_pct', 24.5);
+        }
     }
 
     public function test_ai_studio_auto_resolves_textbook_from_syllabus_publication_and_class(): void

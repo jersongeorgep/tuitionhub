@@ -179,6 +179,7 @@ class CurriculumController extends Controller
                 'review_status' => $chapter->review_status,
                 'source_reference' => $chapter->source_reference,
                 'source_pdf_path' => $chapter->source_pdf_path,
+                'source_pages' => $chapter->source_pages ?? [],
                 'cover_image_url' => $chapter->cover_image_url,
                 'version_hash' => $chapter->version_hash,
                 'textbook' => $chapter->textbookVersion?->textbook,

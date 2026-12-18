@@ -98,6 +98,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/ai-jobs', [AdminContentController::class, 'listAiJobs']);
             Route::post('/ai-jobs', [AdminContentController::class, 'submitAiJob']);
             Route::patch('/word-spans/{wordSpan}', [AdminContentController::class, 'updateWordSpan']);
+            Route::patch('/chapters/{chapter}/page-hotspots', [AdminContentController::class, 'updatePageHotspots']);
             Route::post('/chapters/{chapter}/review', [AdminContentController::class, 'reviewChapter']);
 
             // Super-Admin SaaS Control Plane (Full Add / View / Edit / Delete CRUD)

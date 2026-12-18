@@ -1171,6 +1171,7 @@ class DatabaseSeeder extends Seeder
                 'revision_notes' => $mediaGen->generateRevisionNotes($seededChapter->title, $pList, $topWords),
                 'audio_lesson' => $mediaGen->generateAudioLesson($seededChapter->title, $pList, $seededChapter->summary ?? $seededChapter->title),
                 'cartoon_video_scenes' => $mediaGen->generateCartoonVideo($seededChapter->title, $pList, $topWords, $tb?->subject ?? 'English'),
+                'source_pages' => $mediaGen->buildInteractiveSourcePages($seededChapter),
             ]);
         }
 
