@@ -78,8 +78,8 @@ class BillingController extends Controller
             'receipt_no' => $receiptNo,
         ]);
 
-        // In non-production demo mode, allow 1-click simulated Razorpay confirmation
-        if (($validated['demo_instant_pay'] ?? false) && ! app()->isProduction()) {
+        // In demo mode (local or demo hosting with ALLOW_DEMO_LOGIN=true), allow 1-click simulated payment confirmation
+        if (($validated['demo_instant_pay'] ?? false) && (! app()->isProduction() || env('ALLOW_DEMO_LOGIN', false))) {
             $sub = $this->activateSubscription($user, $studentId, $plan, $payment, 'pay_demo_'.Str::random(10), 'demo_verified');
 
             return response()->json([

@@ -1,5 +1,6 @@
 const DEFAULT_ORIGIN =
-  typeof window !== 'undefined' && window.location.port === '8000'
+  typeof window !== 'undefined' &&
+  !['5173', '5174', '3000'].includes(window.location.port)
     ? window.location.origin
     : 'http://127.0.0.1:8000';
 

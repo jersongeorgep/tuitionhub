@@ -917,7 +917,7 @@ export default function SaasAdminPanelPage() {
             {data && (
               <div className="border-t border-white/10 bg-white/5 p-4 text-xs space-y-3">
                 <a
-                  href="http://localhost:5173"
+                  href={process.env.NEXT_PUBLIC_ERP_URL || 'https://demo.kairaligrandhashala.in'}
                   target="_blank"
                   rel="noreferrer"
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-emerald-400"

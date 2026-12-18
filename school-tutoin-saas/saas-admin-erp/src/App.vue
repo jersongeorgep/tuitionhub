@@ -62,6 +62,7 @@ const CURRENCIES: Record<string, { symbol: string; rateFromQar: number }> = {
 };
 
 // App shell state
+const studentAppUrl = import.meta.env.VITE_WEB_APP_URL || 'http://localhost:3000';
 const theme = ref<ThemeId>((localStorage.getItem('erp_theme') as ThemeId) || 'default');
 const currency = ref<string>(localStorage.getItem('erp_currency') || 'QAR');
 const sidebarCollapsed = ref(false);
@@ -727,7 +728,7 @@ onMounted(() => {
           </button>
 
           <a
-            href="http://localhost:3000"
+            :href="studentAppUrl"
             target="_blank"
             class="erp-surface-muted inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold hover:opacity-85"
           >
