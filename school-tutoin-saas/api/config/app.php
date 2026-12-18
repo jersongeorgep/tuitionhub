@@ -27,6 +27,7 @@ return [
     */
 
     'env' => env('APP_ENV', 'production'),
+    'allow_demo_login' => env('ALLOW_DEMO_LOGIN', false),
 
     /*
     |--------------------------------------------------------------------------

@@ -122,7 +122,7 @@ class AuthController extends Controller
 
     public function demoLogin(Request $request): JsonResponse
     {
-        abort_if(app()->isProduction() && ! env('ALLOW_DEMO_LOGIN', false), 403, 'Demo quick-login is disabled in production.');
+        abort_if(app()->isProduction() && ! config('app.allow_demo_login', false), 403, 'Demo quick-login is disabled in production.');
 
         $validated = $request->validate([
             'email' => ['required', 'email'],

@@ -79,7 +79,7 @@ class BillingController extends Controller
         ]);
 
         // In demo mode (local or demo hosting with ALLOW_DEMO_LOGIN=true), allow 1-click simulated payment confirmation
-        if (($validated['demo_instant_pay'] ?? false) && (! app()->isProduction() || env('ALLOW_DEMO_LOGIN', false))) {
+        if (($validated['demo_instant_pay'] ?? false) && (! app()->isProduction() || config('app.allow_demo_login', false))) {
             $sub = $this->activateSubscription($user, $studentId, $plan, $payment, 'pay_demo_'.Str::random(10), 'demo_verified');
 
             return response()->json([
